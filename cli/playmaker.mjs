@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The Playmaker CLI, for agents that load skills from a project folder instead of a plugin.
-//   playmaker init [--dry-run] [--agent claude|codex|antigravity]
+//   playmaker init [--dry-run] [--local] [--agent claude|codex|antigravity]
 //   playmaker board|status|spawn|detect|doctor [args]   the plugin's scripts, unchanged
 //
 // `init` copies the skills where each agent reads them. Inside the plugin the skills call
@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ensureExcluded } from '../scripts/lib/launch.mjs';
 
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { name: PACKAGE_NAME, version } = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'package.json'), 'utf8'));
@@ -27,6 +28,7 @@ Usage: playmaker <command> [options]
 
   init      copy the Playmaker skills into this project
               --dry-run   say what would be written, write nothing
+              --local     keep the copies out of git, through .git/info/exclude
               --agent     claude, codex or antigravity (default: all)
   board     the task board: validate, show, ready, start, wait, sync, integrate,
             reject, retry, stop, set, report
@@ -52,8 +54,12 @@ export function forProject(text, target = '.claude/skills') {
     .replace(/^name: ([a-z-]+)(?=\r?$)/m, 'name: playmaker-$1')
     .replace(/\/?sintese-playmaker:([a-z][a-z-]*)/g, 'playmaker-$1')
     .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/([a-z-]+)\//g, `${target}/playmaker-$1/`)
+    .replace(/\$\{CLAUDE_PLUGIN_ROOT\}\/agents\/([a-z-]+)\.md/g, `${agentsFor(target)}/playmaker-$1.md`)
     .replace(/node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/([a-z-]+\.mjs)"/g, (match, file) => (command[file] ? `${cli} ${command[file]}` : match));
 }
+
+/** The agents folder beside a skills folder: `.claude/skills` gives `.claude/agents`. */
+const agentsFor = (target) => target.replace(/skills$/, 'agents');
 
 function filesUnder(dir) {
   const found = [];
@@ -67,9 +73,11 @@ function filesUnder(dir) {
 
 export function init(argv, folder, write) {
   let pretend = false;
+  let local = false;
   let agent = null;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--dry-run') pretend = true;
+    else if (argv[i] === '--local') local = true;
     else if (argv[i] === '--agent') {
       agent = (argv[++i] || '').toLowerCase();
       if (!AGENTS[agent]) {
@@ -82,6 +90,11 @@ export function init(argv, folder, write) {
     }
   }
 
+  if (local && spawnSync('git', ['rev-parse', '--git-dir'], { cwd: folder, stdio: 'ignore' }).status !== 0) {
+    write('--local needs a git repository: run init from inside one.');
+    return 2;
+  }
+
   const wanted = agent ? [agent] : Object.keys(AGENTS);
   const targets = [...new Set(wanted.map((a) => AGENTS[a]))];
   // Each file to copy: where it comes from, where it goes, and the skills folder its links resolve against.
@@ -92,10 +105,11 @@ export function init(argv, folder, write) {
       for (const file of filesUnder(from)) copies.push({ file, rel: path.join(...target.split('/'), `playmaker-${skill}`, path.relative(from, file)), target });
     }
   }
-  // Claude Code also reads subagents from the project: the reviewer the go and merge skills call.
-  if (wanted.includes('claude')) {
+  // The reviewer the go and merge skills call. Claude Code reads it as a subagent from .claude/agents;
+  // the other agents get the same prompt beside their skills, for a read-only subagent of their own.
+  for (const target of targets) {
     for (const file of filesUnder(path.join(PACKAGE, 'agents'))) {
-      copies.push({ file, rel: path.join('.claude', 'agents', `playmaker-${path.basename(file)}`), target: AGENTS.claude });
+      copies.push({ file, rel: path.join(...agentsFor(target).split('/'), `playmaker-${path.basename(file)}`), target });
     }
   }
   let created = 0;
@@ -113,6 +127,15 @@ export function init(argv, folder, write) {
     fs.writeFileSync(dest, forProject(fs.readFileSync(file, 'utf8'), target));
   }
   if (kept) write(`  kept     ${kept} file${kept === 1 ? '' : 's'} that were already there`);
+  if (local) {
+    // The same place .playmaker/ goes: the copies stay on this machine, the team's .gitignore is untouched.
+    const patterns = targets.flatMap((t) => [`${t}/playmaker-*/`, `${agentsFor(t)}/playmaker-*`]);
+    if (pretend) write(`  would exclude  ${patterns.join(', ')}`);
+    else {
+      ensureExcluded(folder, patterns);
+      write(`  excluded  ${patterns.join(', ')} (in .git/info/exclude)`);
+    }
+  }
   write(pretend ? `\nPlaymaker ${version}: ${created} file(s) would be written. Nothing was written.` : `\nPlaymaker ${version}: ${created} file(s) written.`);
   if (!pretend) {
     write(`The skills are ${SKILLS.map((s) => `playmaker-${s}`).join(', ')}.`);

@@ -46,12 +46,15 @@ export const PROVIDERS = {
   agy: {
     label: 'Antigravity CLI',
     bin: 'agy',
-    // Shell tools stay denied in headless runs unless the user's settings.json pre-approves them.
-    build: ({ prompt, model, extra }) => [
+    // Shell tools stay denied in headless runs unless allowed. `allow` entries are Antigravity
+    // permission rules, for example "command(npm test)", passed through `--settings` for this
+    // session only: the user's settings.json is never edited.
+    build: ({ prompt, model, allow = [], extra }) => [
       '-p', prompt,
       '--mode', 'accept-edits',
       '--output-format', 'text',
       ...(model ? ['--model', model] : []),
+      ...(allow.length ? ['--settings', JSON.stringify({ permissions: { allow } })] : []),
       ...extra,
     ],
   },

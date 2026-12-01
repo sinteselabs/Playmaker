@@ -9,14 +9,15 @@ import { git, tryGit, which, writeJsonAtomic } from './util.mjs';
 export const ID_RE = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const SUPERVISOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'spawn.mjs');
 
-export function ensureExcluded(root) {
+/** Add each pattern to .git/info/exclude once: ignored on this machine, without touching .gitignore. */
+export function ensureExcluded(root, patterns = ['.playmaker/']) {
   const common = git(root, 'rev-parse', '--git-common-dir');
   const excludeFile = path.join(path.resolve(root, common), 'info', 'exclude');
   fs.mkdirSync(path.dirname(excludeFile), { recursive: true });
   const current = fs.existsSync(excludeFile) ? fs.readFileSync(excludeFile, 'utf8') : '';
-  if (!current.split(/\r?\n/).includes('.playmaker/')) {
-    fs.appendFileSync(excludeFile, `${current && !current.endsWith('\n') ? '\n' : ''}.playmaker/\n`);
-  }
+  const lines = current.split(/\r?\n/);
+  const missing = patterns.filter((p) => !lines.includes(p));
+  if (missing.length) fs.appendFileSync(excludeFile, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
 }
 
 export function workerFooter(w, gates = [], lore = false) {

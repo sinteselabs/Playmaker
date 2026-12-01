@@ -627,7 +627,7 @@ function cmdImport() {
   const provider = flagValue('--provider') || 'claude';
   if (!PROVIDER_IDS.includes(provider)) die(`unknown provider "${provider}". Known: ${PROVIDER_IDS.join(', ')}.`);
   const items = parsePlan(fs.readFileSync(planFile, 'utf8'));
-  if (!items.length) die('found no task in the plan: a task is a numbered line that names its spec in backticks, such as `specs/01-01-name.md`.');
+  if (!items.length) die('found no task in the plan: a task is a numbered line or a table row that names its spec in backticks, such as `specs/01-01-name.md`.');
 
   const repoReal = real(root);
   const rel = (abs) => path.relative(repoReal, abs).split(path.sep).join('/');
