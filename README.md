@@ -237,8 +237,9 @@ npx playmakerlabs init
 
 It copies every skill with a `playmaker-` prefix (`playmaker-plan`,
 `playmaker-go`, `playmaker-board`, ...) into `.claude/skills/` and
-`.agents/skills/`, and the reviewer agent into `.claude/agents/` (`--agent claude|codex|antigravity` for one only, `--dry-run`
-to see what it would write). It never overwrites a file that is already there.
+`.agents/skills/`, and the reviewer agent into `.claude/agents/` and `.agents/agents/` (`--agent claude|codex|antigravity` for one only, `--dry-run`
+to see what it would write, `--local` to keep the copies out of git through
+`.git/info/exclude` when the team does not commit them). It never overwrites a file that is already there.
 The copies call the board through `npx playmakerlabs@<version>`, pinned to the
 version that wrote them. Hooks and monitors are Claude Code plugin features, so
 with the CLI the skills work on demand and the manager waits with `board wait`.

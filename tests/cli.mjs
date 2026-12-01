@@ -39,6 +39,20 @@ const { PROVIDERS } = await import('../scripts/lib/providers.mjs');
 const agyArgs = (model) => PROVIDERS.agy.build({ prompt: 'p', model, allow: [], extra: [] });
 assert.deepEqual(agyArgs('m1').slice(-2), ['--model', 'm1']);
 assert.ok(!agyArgs('').includes('--model'), 'no model, no flag');
+assert.ok(!agyArgs('').includes('--settings'), 'no allow, no settings');
+const agyAllow = PROVIDERS.agy.build({ prompt: 'p', model: '', allow: ['command(npm test)'], extra: [] });
+const settings = agyAllow[agyAllow.indexOf('--settings') + 1];
+assert.deepEqual(JSON.parse(settings), { permissions: { allow: ['command(npm test)'] } }, 'allow goes through --settings, for this session only');
+
+// a plan laid out as a table imports like a numbered list -------------------
+const { parsePlan } = await import('../scripts/lib/blueprint.mjs');
+assert.deepEqual(
+  parsePlan(['## Tasks', '| No | Task | Spec |', '|---|---|---|', '| 01-01 | Create API | `specs/01-01-api.md` |', '| 01-02 | Login | Sign in. | `docs/specs/01-02-login.md` |', '| x | `notes.md` |'].join('\n')),
+  [
+    { phase: 'Tasks', title: 'Create API', summary: '', spec: 'specs/01-01-api.md' },
+    { phase: 'Tasks', title: 'Login', summary: 'Sign in', spec: 'docs/specs/01-02-login.md' },
+  ]
+);
 
 // init --dry-run writes nothing --------------------------------------------
 const dry = cli(['init', '--dry-run'], tmp);
@@ -83,6 +97,24 @@ assert.equal(fs.readFileSync(mine, 'utf8'), 'edited by the user\n');
 const one = fs.mkdtempSync(path.join(os.tmpdir(), 'playmaker-cli-'));
 assert.equal(cli(['init', '--agent', 'codex'], one).status, 0);
 assert.deepEqual(fs.readdirSync(one), ['.agents']);
+// the reviewer comes too, and the skills point at it where it was copied
+assert.match(fs.readFileSync(path.join(one, '.agents/agents/playmaker-reviewer.md'), 'utf8'), /^name: playmaker-reviewer$/m);
+assert.ok(fs.readFileSync(path.join(one, '.agents/skills/playmaker-merge/SKILL.md'), 'utf8').includes('.agents/agents/playmaker-reviewer.md'));
+
+// --local keeps the copies out of git, and needs a repository ----------------
+const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'playmaker-cli-'));
+assert.equal(cli(['init', '--local'], repo).status, 2, '--local outside a git repository is an error');
+assert.deepEqual(fs.readdirSync(repo), [], 'and it writes nothing');
+spawnSync('git', ['init', '-q'], { cwd: repo });
+const local = cli(['init', '--local', '--agent', 'antigravity'], repo);
+assert.equal(local.status, 0, local.stderr);
+const exclude = fs.readFileSync(path.join(repo, '.git/info/exclude'), 'utf8');
+assert.match(exclude, /^\.agents\/skills\/playmaker-\*\/$/m);
+assert.match(exclude, /^\.agents\/agents\/playmaker-\*$/m);
+assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).stdout, '', 'git sees nothing new');
+cli(['init', '--local', '--agent', 'antigravity'], repo);
+assert.equal(fs.readFileSync(path.join(repo, '.git/info/exclude'), 'utf8'), exclude, 'a second run adds no line twice');
+fs.rmSync(repo, { recursive: true, force: true });
 
 // the scripts behind the CLI -----------------------------------------------
 const detect = cli(['detect'], tmp);
