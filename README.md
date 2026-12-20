@@ -9,6 +9,12 @@ manager of a parallel run: it proposes the split, you approve, and workers run
 on the agent CLIs you already have installed and signed in (Claude Code, Codex,
 Gemini, Antigravity, Copilot), each in its own git worktree and branch.
 
+Playmaker also runs specialist contracts: a precise question, versioned inputs,
+tool permissions, criteria, evidence and a bounded execution budget. Independent
+reviewers get curated packets in fresh contexts; read-only specialists need no
+git worktree. Native host agents and CLI adapters share one result protocol.
+Capability checks expose unsupported isolation or browser access before launch.
+
 [![npm](https://img.shields.io/npm/v/playmakerlabs?label=playmakerlabs)](https://www.npmjs.com/package/playmakerlabs)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen)](package.json)
@@ -31,6 +37,59 @@ you  <->  manager (Playmaker)  ->  worker A  (worktree + branch)
                                 ->  worker C  (worktree + branch)
 ```
 
+## Specialist harness
+
+The first methods are independent **spec comprehension** and **runtime UI/UX QA**.
+Blueprint defines spec standards and review rubrics; Playmaker handles execution,
+capabilities, lifecycle and evidence. Contracts and results have portable
+[JSON schemas](schemas/specialist-contract.v1.json) and a
+[versioned protocol](skills/specialist/references/contract.md).
+
+```sh
+playmaker specialist roles
+playmaker specialist validate examples/specialist-spec.json
+playmaker specialist route examples/specialist-spec.json
+playmaker specialist prepare examples/specialist-spec.json --adapter codex
+playmaker specialist run spec-review-001
+playmaker specialist status spec-review-001
+```
+
+Run commands from the target repository; adapt the example artifact paths to
+that repository. Preparation snapshots only selected artifacts, with identities
+checked again at execution and collection. Repeating an invocation reuses its
+original inputs; new work or changed inputs need a new invocation ID. Findings
+separate observations, inference and unknowns. A pass cannot hide unmet criteria
+or missing evidence.
+
+Native execution is an explicit host handoff. Supply the host's actual
+capabilities with `--native-capabilities host.json`, prepare with `--adapter native`,
+create a fresh host agent with only the returned packet, then use
+`playmaker specialist collect <id> --file result.json`. The example capabilities
+file illustrates the format; it does not establish that your host supports them.
+Independent reviewers do not see one another's initial findings.
+`playmaker specialist adjudicate id,id` exposes disagreements for the manager;
+it never approves by majority vote.
+
+For QA, the [runtime example](examples/specialist-ui.json) starts a deliberately
+broken local app. `playmaker specialist serve ui-review-001` waits for readiness
+and holds the runtime open while a native browser agent tests it. Collect journey
+observations and PNG/JPEG/WebP evidence, then cancel the runtime. The pilot uses
+artifact-contained apps and isolated fixture data; arbitrary application setup
+and production data are not automatically provisioned. A screenshot alone does
+not verify persistence or business correctness.
+
+CLI specialists use restricted read-only tool configurations and fresh sessions.
+Invocation metadata states the actual boundaries: global filesystem reads and
+managed/provider memory behavior are not certified as isolated. Unsupported
+strict requirements fail routing. The timeout is enforced; unknown cost and token
+counts remain unknown. `cancel` stops a session and `recover --unlock` reconciles
+dead owners without automatically rerunning work.
+
+The [evaluation suite](evals/README.md) compares specialist and generalist trials
+on seeded cases, with recall, false positives, correctness, human intervention,
+time and measured cost. Infrastructure tests use fake CLIs. Better model quality
+must be demonstrated with repeated real trials and separate held-out cases.
+
 ## Commands
 
 Every command is `/sintese-playmaker:<name>`.
@@ -48,6 +107,7 @@ Every command is `/sintese-playmaker:<name>`.
 | `stop [task...]` | Stops running workers and cleans up their worktrees and branches. The board stays, so `go` picks up later. |
 | `scorecard [--save]` | How each agent CLI has done in this repository: tasks merged, on the first round, parked, rounds, minutes. `--save` copies it to Lore. |
 | `doctor [--gates] [--smoke]` | Checks node, git, the board and every agent CLI. `--gates` runs your gates in a fresh worktree; `--smoke` proves each CLI is logged in. Also says whether Lore is connected. |
+| `specialist <contract or goal>` | Builds a capability-routed specialist invocation with versioned inputs, bounded execution and evidence-based results. |
 
 And `/playmaker` shows or hides the live board.
 
@@ -93,6 +153,51 @@ Cowork.
 
 ## What it does
 
+**Escalates failed work.** An optional `escalation` ladder on the board or a
+task moves a failed round to another model or CLI, keeping the branch and
+feedback. Each step carries its own CLI permissions. Quota failures pause the
+provider for 60 minutes by default and try the next available step without
+counting a failed round. `playmaker board quota` lists pauses;
+`playmaker board quota --clear codex` lifts one when quota is available again.
+
+**Challenges deliveries.** A task with `"challenge": { "provider": "codex" }`
+gets a second worker to review and test the code in a disposable worktree.
+The manager starts it with `playmaker board challenge <task>` and reads its
+verdict before integration, which requires a pass. Choose another provider
+for the review. Challenges share the worker cap and their commits are discarded.
+
+**Shows unfinished work.** Workers can end reports with a structured outcome:
+what is done, what is missing, how to test and what blocks them. A blocked
+worker parks the task for the manager without spending a failed round.
+Denied tool actions appear as warnings even when the CLI exits successfully.
+Reports without a structured outcome still work.
+
+**Keeps model choices current.** Leave `model` empty to use each CLI's default.
+Playmaker does not pin models by role. `doctor` highlights pinned models for
+review and checks Antigravity selections against `agy models` when available.
+
+**Checks for Lore.** Every plan attempts to discover the connection and offers
+the team's Lore Parallel Run rule separately from project memory. The user
+chooses whether to use both, memory alone, or neither; a resumed run preserves
+that choice. Without Lore, the run continues from files and git.
+
+For example, these optional board settings retry failures on another CLI and
+require a second provider to check one task:
+
+```json
+{
+  "escalation": [{ "provider": "codex" }, { "provider": "claude" }],
+  "quotaPauseMin": 60,
+  "tasks": [{
+    "id": "api",
+    "provider": "gemini",
+    "owns": ["src/api/"],
+    "brief": "Implement the API described in docs/api.md and verify its acceptance criteria.",
+    "challenge": { "provider": "claude" }
+  }]
+}
+```
+
 **Notices.** A hook counts the open tasks in the session (`TaskCreate`,
 `TaskUpdate`, `TodoWrite`). Past a threshold (4 by default) it adds one short,
 factual note to the context. That is only a nudge. The `plan` skill decides
@@ -127,8 +232,8 @@ project's gates.
    merge, status `To test` with the "How to test" the worker reported,
    worktree and branch removed.
 5. If that fails, the task goes back for rework with the reason in its brief.
-   After two failed rounds it is parked as `ReFix`, and the manager does not try
-   to fix it.
+   After two failed rounds (or the longer escalation ladder's limit) it is
+   parked as `ReFix`, and the manager does not try to fix it.
 6. A delivery unblocks new tasks, which start right away. When nothing is
    running or ready, the manager gives you the final report (and sends a push
    notification if the tool is available).

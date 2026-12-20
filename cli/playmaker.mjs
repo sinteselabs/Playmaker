@@ -15,7 +15,7 @@ import { ensureExcluded } from '../scripts/lib/launch.mjs';
 const PACKAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { name: PACKAGE_NAME, version } = JSON.parse(fs.readFileSync(path.join(PACKAGE, 'package.json'), 'utf8'));
 
-const SCRIPTS = { board: 'board.mjs', status: 'status.mjs', spawn: 'spawn.mjs', detect: 'detect-agents.mjs', doctor: 'doctor.mjs' };
+const SCRIPTS = { board: 'board.mjs', status: 'status.mjs', spawn: 'spawn.mjs', detect: 'detect-agents.mjs', doctor: 'doctor.mjs', specialist: 'specialist.mjs', eval: 'eval.mjs' };
 const AGENTS = { claude: '.claude/skills', codex: '.agents/skills', antigravity: '.agents/skills' };
 const SKILLS = fs
   .readdirSync(path.join(PACKAGE, 'skills'))
@@ -36,6 +36,9 @@ Usage: playmaker <command> [options]
   spawn     one-batch launcher: --plan plan.json [--dry-run]
   detect    which agent CLIs are installed
   doctor    check node, git, the board and each agent CLI [--gates] [--smoke]
+  specialist  versioned specialist contracts: roles, validate, route, prepare,
+              run, status, collect, serve, cancel, recover and adjudicate
+  eval      compare saved specialist/generalist trials against seeded cases
 
   --help    this text
   --version the version

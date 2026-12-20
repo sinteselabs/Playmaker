@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sinteselabs/Playmaker/schemas/specialist-contract.v1.json",
+  "title": "Playmaker specialist invocation v1",
+  "type": "object",
+  "required": ["schemaVersion", "id", "role", "question", "context", "artifacts", "criteria", "permissions", "budget"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "role": { "enum": ["spec-comprehension", "uiux-qa"] },
+    "question": { "type": "string", "minLength": 1 },
+    "context": { "enum": ["independent", "selected"] },
+    "artifacts": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "object", "required": ["id", "path"], "properties": { "id": { "$ref": "#/$defs/id" }, "path": { "type": "string", "minLength": 1 }, "revision": { "type": "string", "minLength": 1 } } } },
+    "criteria": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["id", "text"], "properties": { "id": { "$ref": "#/$defs/id" }, "text": { "type": "string", "minLength": 1 } } } },
+    "permissions": { "type": "object", "required": ["write", "tools"], "properties": { "write": { "const": false }, "tools": { "type": "array", "items": { "enum": ["read", "browser"] }, "contains": { "const": "read" } } } },
+    "budget": { "type": "object", "required": ["timeoutSec"], "properties": { "timeoutSec": { "type": "number", "minimum": 1, "maximum": 3600 } } },
+    "requires": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "model": { "type": "string" },
+    "runtime": { "type": "object", "required": ["command", "args", "url", "readyTimeoutSec"], "properties": { "command": { "type": "string", "minLength": 1 }, "args": { "type": "array", "items": { "type": "string" } }, "url": { "type": "string", "format": "uri" }, "readyTimeoutSec": { "type": "number", "minimum": 1, "maximum": 120 } } }
+  },
+  "allOf": [{ "if": { "properties": { "role": { "const": "uiux-qa" } } }, "then": { "required": ["runtime"], "properties": { "permissions": { "properties": { "tools": { "contains": { "const": "browser" } } } } } } }],
+  "$defs": { "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" } },
+  "$comment": "Runtime validation additionally enforces unique IDs, local-only runtime URLs, artifact containment and immutable input identities. Schema validity does not establish execution capability or isolation."
+}

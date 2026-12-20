@@ -11,6 +11,12 @@
 //     "BREAK-FIRST" leaves a file named BAD on the first round, which the test gate rejects
 //     "SLOW" waits a minute first, so a test can stop it while it runs
 //     "HOWTO: <text>" ends the report with a "How to test" section holding that text
+//     "OUTCOME" ends it with the JSON outcome block
+//     "FAIL-ON: <name>" leaves BAD whenever <name> does the work (the escalation test)
+//     "QUOTA-ON: <name>" makes <name> fail as out of quota, before doing anything
+//     "BLOCKED" stops at once with a "blocked" outcome
+//     "DENIED" prints the notice of a soft-denied command on stderr, then works as usual
+//   a challenger brief          answers "pass", or "fail" when the reviewed task holds CHALLENGE-FAIL
 //   any other brief          writes <name>-was-here.txt and leaves the commit to the supervisor
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,6 +66,22 @@ if (argv.includes('--version')) {
   console.log(name + ' 9.9.9-fake');
   process.exit(0);
 }
+if (argv.includes('--help')) {
+  say('--ephemeral --ignore-user-config --ignore-rules --no-subagents --sandbox --skip-git-repo-check --restricted --safe-mode --strict-mcp-config --no-session-persistence --tools');
+  process.exit(0);
+}
+if (fs.existsSync('packet.json')) {
+  const packet = JSON.parse(fs.readFileSync('packet.json', 'utf8'));
+  const prompt = fs.readFileSync('packet.md', 'utf8');
+  if (prompt.includes('SLOW-SPECIALIST')) await new Promise((r) => setTimeout(r, 60000));
+  if (prompt.includes('QUOTA-SPECIALIST')) { console.error('RESOURCE_EXHAUSTED'); process.exit(1); }
+  if (prompt.includes('DENIED-SPECIALIST')) console.error('Tool call soft-denied: read');
+  const result = { schemaVersion: 1, invocationId: packet.id, contractDigest: packet.contractDigest, status: 'pass', artifacts: packet.artifacts.map(({ id, sha256 }) => ({ id, sha256 })), criteria: packet.criteria.map(({ id }) => ({ id, status: 'met', evidence: ['supplied artifact:1'] })), findings: [], unknowns: [] };
+  if (prompt.includes('BAD-SPECIALIST')) delete result.invocationId;
+  if (prompt.includes('DIAGNOSTIC-WORDS')) result.criteria[0].evidence = ['spec:1 describes rate-limited requests and an action that requires approval'];
+  say(JSON.stringify(result));
+  process.exit(0);
+}
 if (argv.join(' ').includes('PLAYMAKER-OK')) {
   say('PLAYMAKER-OK');
   process.exit(0);
@@ -71,6 +93,25 @@ if (!fs.existsSync(briefFile)) {
 }
 const brief = fs.readFileSync(briefFile, 'utf8');
 if (/^SLOW/m.test(brief)) await new Promise((r) => setTimeout(r, 60000));
+// A challenger: answers with a verdict, "fail" when the task it reviews says CHALLENGE-FAIL.
+if (brief.startsWith('# Challenge the delivery')) {
+  const fail = brief.includes('CHALLENGE-FAIL');
+  say('challenge by ' + name + '\n\n` + '```json' + String.raw`\n' + JSON.stringify({ status: fail ? 'fail' : 'pass', findings: fail ? ['src/x.txt: breaks on empty input, shown by a test'] : [] }) + '\n` + '```' + String.raw`');
+  process.exit(0);
+}
+// Out of quota on the named provider: the message a CLI prints, and a non-zero exit.
+const quotaOn = (brief.match(/^QUOTA-ON: (.+)$/m) || [])[1];
+if (quotaOn === name) {
+  console.error('Error: 429 Too Many Requests: RESOURCE_EXHAUSTED, quota exceeded for this model');
+  process.exit(1);
+}
+// Stops without doing the work, and says why in the outcome block.
+if (/^BLOCKED/m.test(brief)) {
+  say('cannot do it\n\n` + '```json' + String.raw`\n{"status": "blocked", "blockedBy": "the API in the brief does not exist"}\n` + '```' + String.raw`');
+  process.exit(0);
+}
+// A headless CLI that skipped a command it could not get approved, and went on.
+if (/^DENIED/m.test(brief)) console.error('Tool call soft-denied: run_command "npm test" needs approval');
 const target = (brief.match(/^WRITE: (.+)$/m) || [])[1];
 if (!target) {
   fs.writeFileSync(name + '-was-here.txt', name + '\n');
@@ -83,11 +124,16 @@ fs.mkdirSync(target.includes('/') ? target.slice(0, target.lastIndexOf('/')) : '
 fs.writeFileSync(target, target + ' by ' + name + (retry ? ', again' : '') + '\n');
 if (retry) fs.rmSync('BAD', { force: true });
 if (/^BREAK-FIRST/m.test(brief) && !retry) fs.writeFileSync('BAD', 'bad\n');
+// Fails the gate whenever the named provider does the work, on every round: only another provider gets it right.
+const failOn = (brief.match(/^FAIL-ON: (.+)$/m) || [])[1];
+if (failOn === name) fs.writeFileSync('BAD', 'bad\n');
+else if (failOn) fs.rmSync('BAD', { force: true });
 execFileSync('git', ['add', '-A'], { stdio: 'ignore' });
 execFileSync('git', ['commit', '-q', '-m', 'feat: ' + target], { stdio: 'ignore' });
 say('report for ' + target);
 const howto = (brief.match(/^HOWTO: (.+)$/m) || [])[1];
 if (howto) console.log('\n## How to test\n' + howto + '\n\n## Notes\nnothing else');
+if (/^OUTCOME/m.test(brief)) console.log('\n` + '```json' + String.raw`\n{"status": "done", "doneWhen": ["writes the file"], "notDone": [], "howToTest": "open the file written by ' + name + '"}\n` + '```' + String.raw`');
 `;
 
 /** Write the fake agent and one launcher per name into `bin`. Returns an env with `bin` first on PATH. */

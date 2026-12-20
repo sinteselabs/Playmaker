@@ -24,6 +24,8 @@
 //   board.mjs import <plan.md> [--write] [--provider id]   a draft board from a Blueprint plan and its specs
 //   board.mjs howto <task> --file F          set how to test a task (integrate takes it from the report)
 //   board.mjs totest [--json]                everything at To test, with how to test each
+//   board.mjs challenge <task> [--provider id] [--model M]   another provider reviews a delivery and tries to break it
+//   board.mjs quota [--clear id]             providers paused because they ran out of quota
 //
 // Board file: <repo>/.playmaker/board.json, format in skills/plan/references/board.md
 import fs from 'node:fs';
@@ -31,7 +33,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeWorker, removeWorktree, startWorker, checkFree, ID_RE } from './lib/launch.mjs';
 import { PROVIDER_IDS, PROVIDERS } from './lib/providers.mjs';
-import { STATUSES, computeReady, withDefaults } from './lib/model.mjs';
+import { STATUSES, challenging, computeReady, withDefaults } from './lib/model.mjs';
+import { applyRung, challengeBrief, ladderOf, maxRounds, nextRung, parseOutcome } from './lib/outcome.mjs';
+import { workerIdFor } from './lib/identity.mjs';
+import { acquireLock, unlockAbandoned, withLock } from './lib/lock.mjs';
 import { howToTestFrom, recallTerms, retro, runPage, scoreEntry, scoreSummary, toTestList } from './lib/report.mjs';
 import { idFromSpec, parsePlan, specSituation } from './lib/blueprint.mjs';
 import { closePr, ghInstalled, openPr, prSetback, prState } from './lib/pr.mjs';
@@ -48,7 +53,7 @@ const flagValue = (name) => {
   const i = rest.indexOf(name);
   return i >= 0 ? rest[i + 1] : undefined;
 };
-const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--note', '--timeout-min', '--file'].includes(rest[i - 1])));
+const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--note', '--timeout-min', '--file', '--provider', '--model', '--clear'].includes(rest[i - 1])));
 
 function die(message, code = 1) {
   process.stderr.write(`playmaker: ${message}\n`);
@@ -104,6 +109,10 @@ function baseRef(b) {
 
 function keepHowToTest(b, t) {
   if (t.howToTest || !t.worker) return;
+  if (t.outcome?.howToTest) {
+    t.howToTest = t.outcome.howToTest;
+    return;
+  }
   try {
     t.howToTest = howToTestFrom(fs.readFileSync(path.join(root, '.playmaker', 'runs', b.run, t.worker, 'result.md'), 'utf8')) || undefined;
   } catch {
@@ -118,6 +127,7 @@ function validate(b) {
   if (!Number.isInteger(b.cap) || b.cap < 1 || b.cap > 8) problems.push('cap must be an integer from 1 to 8.');
   if (!['merge', 'pr'].includes(b.integration)) problems.push(`integration must be "merge" or "pr", not "${b.integration}".`);
   const ids = new Set();
+  if (!Number.isFinite(b.quotaPauseMin) || b.quotaPauseMin <= 0) problems.push('"quotaPauseMin" must be a positive number.');
   for (const t of b.tasks) {
     if (!ID_RE.test(t.id || '')) problems.push(`task id "${t.id}" is invalid. Use lowercase letters, digits and dashes.`);
     else if (/-r\d+$/.test(t.id)) problems.push(`task id "${t.id}" ends in -rN, which is reserved for retries.`);
@@ -128,6 +138,22 @@ function validate(b) {
     if (!STATUSES.includes(t.status)) problems.push(`task "${t.id}": unknown status "${t.status}".`);
     if (!t.owns.length) problems.push(`task "${t.id}": "owns" is empty. Name the files or folders it edits so collisions can be checked.`);
     for (const s of t.shared) if (!b.sharedFiles.includes(s)) problems.push(`task "${t.id}": shared file "${s}" is not in board.sharedFiles.`);
+    if (t.escalation !== undefined && !Array.isArray(t.escalation)) problems.push(`task "${t.id}": "escalation" must be a list of steps.`);
+    for (const step of Array.isArray(t.escalation) ? t.escalation : []) {
+      if (!PROVIDER_IDS.includes(step?.provider)) problems.push(`task "${t.id}": escalation step with unknown provider "${step?.provider}".`);
+    }
+    if (t.challenge !== undefined && t.challenge !== false) {
+      const c = t.challenge === true ? {} : t.challenge;
+      if (!c || typeof c !== 'object') problems.push(`task "${t.id}": "challenge" is true, false or { "provider": ... }.`);
+      else if (c.provider !== undefined && !PROVIDER_IDS.includes(c.provider)) problems.push(`task "${t.id}": challenge with unknown provider "${c.provider}".`);
+    }
+  }
+  if (b.escalation !== undefined && !Array.isArray(b.escalation)) problems.push('"escalation" must be a list of steps, such as [{ "provider": "claude" }].');
+  for (const step of Array.isArray(b.escalation) ? b.escalation : []) {
+    if (!PROVIDER_IDS.includes(step?.provider)) problems.push(`escalation step with unknown provider "${step?.provider}". Known: ${PROVIDER_IDS.join(', ')}.`);
+  }
+  if (b.loreRule !== undefined && !(b.loreRule && typeof b.loreRule.path === 'string' && b.loreRule.path)) {
+    problems.push('"loreRule" names the Lore page of the parallel-run rule: { "workspace": ..., "project": ..., "path": "_rules/parallel-run.md" }.');
   }
   for (const t of b.tasks) {
     for (const d of t.deps) {
@@ -158,40 +184,138 @@ function recordScore(b, t, outcome) {
   writeJsonAtomic(scoreFile, scores);
 }
 
+/** A failed round: counted, and the next one runs on the next step of the escalation ladder, if any. */
 function failTask(b, t, reason) {
   t.attempts += 1;
   t.feedback = reason;
-  t.status = t.attempts >= MAX_ATTEMPTS ? 'refix' : 'rework';
+  t.status = t.attempts >= maxRounds(b, t, MAX_ATTEMPTS) ? 'refix' : 'rework';
   t.history.push({ at: new Date().toISOString(), event: 'failed', status: t.status, reason: reason.slice(0, 500) });
-  if (t.status === 'refix') recordScore(b, t, 'parked');
+  dropChallenger(t);
+  if (t.status === 'refix') {
+    recordScore(b, t, 'parked');
+    return;
+  }
+  const next = nextRung(b, t, Date.now(), b.exhausted);
+  if (next) {
+    const { from, to } = applyRung(t, next);
+    t.history.push({ at: new Date().toISOString(), event: 'escalated', from, to });
+  }
+}
+
+/** Out of quota: nothing is counted. The provider pauses, and the task moves to a step whose provider has quota, or waits. */
+function quotaPause(b, t, line) {
+  const until = new Date(Date.now() + b.quotaPauseMin * 60000).toISOString();
+  b.exhausted[t.provider] = until;
+  const from = t.provider;
+  t.status = 'rework';
+  t.feedback = `The previous worker (${from}) ran out of quota before it finished. Whatever it committed is on your branch: continue from there.${t.feedback ? `\n\n${t.feedback}` : ''}`;
+  t.history.push({ at: new Date().toISOString(), event: 'quota', provider: from, until, line });
+  const next = nextRung(b, t, Date.now(), b.exhausted);
+  if (next) {
+    const moved = applyRung(t, next);
+    t.history.push({ at: new Date().toISOString(), event: 'rerouted', ...moved });
+    return { provider: from, until, movedTo: t.provider };
+  }
+  return { provider: from, until };
+}
+
+/** Forget a challenger: stop it if it still runs, and delete its worktree and branch (its commits are never kept). */
+function dropChallenger(t) {
+  const c = t.challenger;
+  if (!c) return;
+  if (!c.verdict && c.run) {
+    const st = readJson(path.join(root, '.playmaker', 'runs', c.run, c.worker, 'status.json'));
+    if (st?.supervisorPid && pidAlive(st.supervisorPid)) killTree(st.supervisorPid);
+    if (st?.pid && pidAlive(st.pid)) killTree(st.pid);
+  }
+  if (c.worktree) removeWorktree(root, c.worktree);
+  if (c.branch) tryGit(root, 'branch', '-D', c.branch);
+  if (c.verdict) t.lastChallenge = { ...c };
+  delete t.challenger;
 }
 
 /** Fold worker outcomes into the board. Returns what changed. */
 function sync(b) {
-  const out = { changed: false, delivered: [], failed: [] };
+  const out = { changed: false, delivered: [], failed: [], blocked: [], quota: [], warnings: [], challenged: [] };
+  const finished = (dir) => {
+    const st = readJson(path.join(dir, 'status.json'));
+    if (!st) return null;
+    let state = st.state;
+    if (state === 'queued') {
+      const worker = readJson(path.join(dir, 'worker.json'));
+      if (worker?.createdAt && Date.now() - Date.parse(worker.createdAt) > 30000) state = 'stale';
+    }
+    if (state === 'running' && !pidAlive(st.supervisorPid)) state = 'stale';
+    return ['queued', 'running'].includes(state) ? null : { ...st, state };
+  };
+  const outcomeIn = (dir) => {
+    try {
+      return parseOutcome(fs.readFileSync(path.join(dir, 'result.md'), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
   for (const t of b.tasks) {
     if (t.status !== 'in_progress' || !t.worker) continue;
     const dir = path.join(root, '.playmaker', 'runs', b.run, t.worker);
-    const st = readJson(path.join(dir, 'status.json'));
+    const st = finished(dir);
     if (!st) continue;
-    let state = st.state;
-    if (state === 'running' && !pidAlive(st.supervisorPid)) state = 'stale';
-    if (['queued', 'running'].includes(state)) continue;
 
     out.changed = true;
-    if (state === 'done' && st.filesChanged > 0) {
+    const delivered = st.state === 'done' && st.filesChanged > 0;
+    t.outcome = outcomeIn(dir) || undefined;
+    t.denied = st.denied?.length ? st.denied : undefined;
+    const now = new Date().toISOString();
+    if (st.quota && !delivered) {
+      out.quota.push({ id: t.id, ...quotaPause(b, t, st.quota) });
+    } else if (t.outcome?.status === 'blocked') {
+      // The worker stopped instead of improvising: the brief needs the manager, not another round.
+      t.status = 'refix';
+      t.head = st.head;
+      t.feedback = `The worker stopped and said it is blocked: ${t.outcome.blockedBy || 'no reason given'}`;
+      t.history.push({ at: now, event: 'blocked', worker: t.worker, blockedBy: t.outcome.blockedBy });
+      out.blocked.push({ id: t.id, blockedBy: t.outcome.blockedBy });
+    } else if (['stale', 'error'].includes(st.state)) {
+      t.status = 'refix';
+      t.feedback = `Infrastructure failure: worker ${t.worker} ended as ${st.state}. Inspect its log and retained worktree before retrying. This did not count as an implementation failure.`;
+      t.history.push({ at: now, event: 'infrastructure-failure', worker: t.worker, state: st.state });
+      out.failed.push({ id: t.id, reason: t.feedback, status: t.status, failureKind: 'infrastructure' });
+    } else if (delivered) {
       t.status = 'delivered';
       t.head = st.head;
-      t.history.push({ at: new Date().toISOString(), event: 'delivered', worker: t.worker, head: st.head });
+      t.facts = { ...(t.facts || {}), implemented: { commit: st.head, at: now } };
+      t.history.push({ at: now, event: 'delivered', worker: t.worker, head: st.head });
       out.delivered.push(t.id);
+      if (t.denied) out.warnings.push({ id: t.id, denied: t.denied });
     } else {
       const why =
-        state === 'done'
+        st.state === 'done'
           ? 'the worker finished without committing any change'
-          : `worker ${t.worker} ended as "${state}"${st.error ? `: ${st.error}` : ''}${st.commitError ? ` (commit error: ${st.commitError})` : ''}`;
-      failTask(b, t, `${why}. See ${path.join(dir, 'log.txt')}`);
-      out.failed.push({ id: t.id, reason: t.feedback, status: t.status });
+          : `worker ${t.worker} ended as "${st.state}"${st.error ? `: ${st.error}` : ''}${st.commitError ? ` (commit error: ${st.commitError})` : ''}`;
+      const denied = t.denied ? `\nActions it was denied: ${t.denied.join(' | ')}` : '';
+      failTask(b, t, `${why}. See ${path.join(dir, 'log.txt')}${denied}`);
+      out.failed.push({ id: t.id, reason: t.feedback, status: t.status, provider: t.provider });
     }
+  }
+  // Challengers: a verdict on a delivery, from another provider. Their branch is never kept.
+  for (const t of b.tasks) {
+    if (!challenging(t)) continue;
+    const c = t.challenger;
+    const dir = path.join(root, '.playmaker', 'runs', c.run, c.worker);
+    const st = finished(dir);
+    if (!st) continue;
+    out.changed = true;
+    const o = outcomeIn(dir);
+    const incomplete = Boolean(o?.findings.length || o?.notDone.length);
+    c.verdict = st.quota || st.state !== 'done' || st.denied?.length ? 'unclear' : o?.status === 'pass' && !incomplete ? 'pass' : o?.status === 'fail' || incomplete ? 'fail' : 'unclear';
+    c.findings = o?.findings?.length ? o.findings : o?.notDone || [];
+    if (c.verdict === 'unclear') c.findings = [st.quota ? `the challenger ran out of quota: ${st.quota}` : `no verdict in the report (ended as "${st.state}"). See ${path.join(dir, 'result.md')}`, ...c.findings];
+    c.report = path.join(dir, 'result.md');
+    removeWorktree(root, c.worktree);
+    tryGit(root, 'branch', '-D', c.branch);
+    delete c.worktree;
+    t.history.push({ at: new Date().toISOString(), event: 'challenged', provider: c.provider, verdict: c.verdict });
+    out.challenged.push({ id: t.id, verdict: c.verdict, provider: c.provider, findings: c.findings });
   }
   // Pull requests: merged on the remote, or sent back by a review, a closed PR or red checks.
   out.merged = [];
@@ -205,6 +329,7 @@ function sync(b) {
       t.status = 'to_test';
       t.merged = s.mergeCommit;
       t.pr.state = 'MERGED';
+      t.facts = { ...(t.facts || {}), integrated: { commit: t.merged, at: new Date().toISOString(), pr: t.pr.url } };
       t.history.push({ at: new Date().toISOString(), event: 'merged', commit: t.merged, pr: t.pr.url });
       recordScore(b, t, 'merged');
       for (const br of t.branches) tryGit(root, 'branch', '-D', br);
@@ -251,8 +376,9 @@ function cmdReady() {
   for (const x of r.blocked) console.log(`held:    ${x.id}  (${x.why})`);
 }
 
-function cmdStart() {
+async function cmdStart() {
   const b = load();
+  if (b.tasks.some((t) => t.launchIntent)) die('an acknowledged launch needs reconciliation; run board recover before starting more work.', 2);
   const problems = validate(b);
   if (problems.length) die(`board is invalid:\n- ${problems.join('\n- ')}`);
   if (sync(b).changed) save(b);
@@ -268,7 +394,7 @@ function cmdStart() {
   const plans = batch.map((id) => {
     const t = byId.get(id);
     const round = t.round + 1;
-    const workerId = round === 1 ? t.id : `${t.id}-r${round}`;
+    const workerId = workerIdFor(t.id, round === 1 ? '' : `-r${round}`);
     const prevBranch = t.branch && tryGit(root, 'rev-parse', '--verify', '--quiet', `refs/heads/${t.branch}`) ? t.branch : null;
     const retry = round > 1 && t.feedback;
     const brief =
@@ -307,6 +433,9 @@ function cmdStart() {
   }
   b.run = run;
   for (const { t, w, round } of plans) {
+    // Persist acknowledged intent before starting an external process. Recover never launches it twice.
+    t.launchIntent = { worker: w.id, branch: w.branch, worktree: w.worktree, round, at: new Date().toISOString() };
+    save(b);
     startWorker(root, w, { gates: b.gates, lore: b.lore === true });
     t.status = 'in_progress';
     t.worker = w.id;
@@ -314,26 +443,61 @@ function cmdStart() {
     t.branch = w.branch;
     t.worktree = w.worktree;
     t.branches.push(w.branch);
-    t.history.push({ at: new Date().toISOString(), event: 'started', worker: w.id, provider: t.provider });
+    delete t.launchIntent;
+    t.history.push({ at: new Date().toISOString(), event: 'started', worker: w.id, provider: t.provider, model: t.model });
     save(b);
   }
   console.log(`\nStarted ${plans.length} worker(s). Wait for deliveries with:\n  node "${process.argv[1]}" wait`);
+  if (flag('--foreground')) {
+    release();
+    // On Windows a containing Job Object may own detached children. Holding this launcher open
+    // avoids relying on detachment; the host must keep this foreground command alive.
+    console.log('Keeping the launcher alive. Run sync/integrate from a separate command.');
+    while (plans.some(({ w }) => {
+      const s = readJson(path.join(w.workerDir, 'status.json'));
+      if (s?.state === 'running') return pidAlive(s.supervisorPid);
+      return (!s || s.state === 'queued') && Date.now() - Date.parse(readJson(path.join(w.workerDir, 'worker.json'))?.createdAt || 0) < 30000;
+    })) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
 }
 
 async function cmdWait() {
   const timeoutMin = Number(flagValue('--timeout-min')) || 120;
   const deadline = Date.now() + timeoutMin * 60000;
-  const newlyFailed = [];
+  const seen = { failed: [], blocked: [], quota: [], warnings: [], challenged: [] };
+  const some = (list) => (list.length ? list : undefined);
   for (;;) {
-    const b = load();
-    const ch = sync(b);
-    if (ch.changed) save(b);
-    newlyFailed.push(...ch.failed);
+    const { b, ch } = withLock(`${boardFile}.lock`, () => {
+      const b = load();
+      const ch = sync(b);
+      if (ch.changed) save(b);
+      return { b, ch };
+    });
+    for (const k of Object.keys(seen)) seen[k].push(...ch[k]);
     const running = b.tasks.filter((t) => t.status === 'in_progress').map((t) => t.id);
-    const delivered = b.tasks.filter((t) => t.status === 'delivered').map((t) => t.id);
+    const underChallenge = b.tasks.filter(challenging).map((t) => t.id);
+    // A delivery under challenge waits for its verdict before the manager looks at it.
+    const delivered = b.tasks.filter((t) => t.status === 'delivered' && !challenging(t)).map((t) => t.id);
     const timedOut = Date.now() > deadline;
-    if (delivered.length || newlyFailed.length || running.length === 0 || timedOut) {
-      console.log(JSON.stringify({ delivered, failed: newlyFailed, running, timedOut: timedOut || undefined }, null, 2));
+    const news = seen.failed.length || seen.blocked.length || seen.quota.length || seen.challenged.length;
+    if (delivered.length || news || (running.length === 0 && underChallenge.length === 0) || timedOut) {
+      console.log(
+        JSON.stringify(
+          {
+            delivered,
+            failed: seen.failed,
+            blocked: some(seen.blocked),
+            quota: some(seen.quota),
+            challenged: some(seen.challenged),
+            warnings: some(seen.warnings),
+            running,
+            challenging: some(underChallenge),
+            timedOut: timedOut || undefined,
+          },
+          null,
+          2
+        )
+      );
       return;
     }
     await new Promise((r) => setTimeout(r, 2000));
@@ -352,6 +516,8 @@ function cmdIntegrate() {
   const t = b.tasks.find((x) => x.id === id);
   if (!t) die(`no task "${id}".`);
   if (t.status !== 'delivered') die(`task "${id}" is "${t.status}", not "delivered".`, 2);
+  if (challenging(t)) die(`task "${id}" is being challenged by ${t.challenger.provider}. Wait for its verdict (board wait), or stop it with: board stop ${id}`, 2);
+  if ((t.challenge || t.challenger) && t.challenger?.verdict !== 'pass') die(`task "${id}" needs a passing challenge before integration. Run: board challenge ${id}`, 2);
 
   if (!prMode(b)) {
     const current = tryGit(root, 'branch', '--show-current');
@@ -370,6 +536,20 @@ function cmdIntegrate() {
 
   // 1. rebase the worker's branch on the current base
   const base = baseRef(b);
+  const reviewed = Boolean(t.challenge || t.challenger);
+  const identity = () => ({ head: git(t.worktree, 'rev-parse', 'HEAD'), base: git(root, 'rev-parse', base) });
+  const requireFreshReview = () => {
+    if (!reviewed) return;
+    const actual = identity();
+    if (t.challenger?.reviewedHead !== actual.head || t.challenger?.reviewedBase !== actual.base || git(t.worktree, 'status', '--porcelain')) {
+      t.challenger.verdict = 'stale';
+      t.head = actual.head;
+      t.history.push({ at: new Date().toISOString(), event: 'review-invalidated', ...actual });
+      save(b);
+      die(`review of "${id}" is stale: code or base changed. Run: board challenge ${id}`, 2);
+    }
+  };
+  requireFreshReview();
   const rebase = spawnSync('git', ['rebase', base], { cwd: t.worktree, encoding: 'utf8' });
   if (rebase.status !== 0) {
     spawnSync('git', ['rebase', '--abort'], { cwd: t.worktree });
@@ -383,6 +563,9 @@ function cmdIntegrate() {
     gateResults.push({ gate, ok: r.ok });
     if (!r.ok) fail(`gate failed: ${gate}`, r.output || `exit ${r.status} ${r.signal || ''}`);
   }
+  requireFreshReview();
+  t.facts = { ...(t.facts || {}), verified: { commit: git(t.worktree, 'rev-parse', 'HEAD'), base: git(root, 'rev-parse', base), at: new Date().toISOString(), gates: gateResults, review: t.challenger ? { ...t.challenger } : undefined } };
+  save(b);
 
   if (flag('--no-merge')) {
     console.log(JSON.stringify({ task: id, ok: true, merged: false, gates: gateResults }, null, 2));
@@ -430,6 +613,8 @@ function cmdIntegrate() {
 
   t.status = 'to_test';
   t.merged = git(root, 'rev-parse', 'HEAD');
+  t.facts.integrated = { commit: t.merged, at: new Date().toISOString() };
+  dropChallenger(t);
   t.history.push({ at: new Date().toISOString(), event: 'merged', commit: t.merged });
   recordScore(b, t, 'merged');
   keepHowToTest(b, t);
@@ -443,7 +628,8 @@ function cmdSync() {
   const b = load();
   const ch = sync(b);
   if (ch.changed) save(b);
-  console.log(JSON.stringify({ delivered: ch.delivered, merged: ch.merged, failed: ch.failed }, null, 2));
+  const some = (list) => (list.length ? list : undefined);
+  console.log(JSON.stringify({ delivered: ch.delivered, merged: ch.merged, failed: ch.failed, blocked: some(ch.blocked), quota: some(ch.quota), challenged: some(ch.challenged), warnings: some(ch.warnings) }, null, 2));
 }
 
 const TERMINAL = ['done', 'failed', 'error', 'timeout', 'stale'];
@@ -479,20 +665,49 @@ async function cmdWatch() {
         }
         seen.add(key);
         // What finished before this watch started is announced only when it still waits for the manager.
-        if (first) {
+        if (first || t.status === 'delivered') {
           if (t.status === 'delivered') lines.push(`Playmaker: task ${t.id} was delivered earlier and waits to be integrated.`);
           continue;
         }
         if (!UNHANDLED.includes(t.status)) continue;
         const by = PROVIDERS[t.provider]?.label || t.provider;
-        if (state === 'done' && st.filesChanged > 0) {
-          lines.push(`Playmaker: task ${t.id} delivered by ${by} (${st.filesChanged} file(s) changed). Review and integrate it.`);
+        const delivered = state === 'done' && st.filesChanged > 0;
+        let outcome = null;
+        try {
+          outcome = parseOutcome(fs.readFileSync(path.join(root, '.playmaker', 'runs', b.run, t.worker, 'result.md'), 'utf8'));
+        } catch {
+          // no report yet
+        }
+        const denied = st.denied?.length ? ` It was denied: ${st.denied[0]}${st.denied.length > 1 ? ` (and ${st.denied.length - 1} more)` : ''}. Its tests may not have run.` : '';
+        if (st.quota && !delivered) {
+          lines.push(`Playmaker: the ${by} worker for task ${t.id} ran out of quota. Sync the board: it does not count as a failed round, and the task moves to the next step of its ladder or waits.`);
+        } else if (outcome?.status === 'blocked') {
+          lines.push(`Playmaker: the ${by} worker for task ${t.id} stopped, blocked: ${outcome.blockedBy || 'no reason given'}. Sync the board, fix the brief or ask the user, then retry it.`);
+        } else if (delivered) {
+          lines.push(`Playmaker: task ${t.id} delivered by ${by} (${st.filesChanged} file(s) changed).${denied} Review and integrate it.`);
         } else if (state === 'done') {
           lines.push(`Playmaker: the ${by} worker for task ${t.id} finished without changing anything. It counts as a failed round.`);
         } else {
           const why = st?.error ? `: ${String(st.error).split('\n')[0]}` : '';
           lines.push(`Playmaker: the ${by} worker for task ${t.id} ended as "${state}"${why}. It counts as a failed round.`);
         }
+      }
+      // Challengers: one line when the verdict is in.
+      for (const t of b.tasks) {
+        const c = t.challenger;
+        if (!c?.worker || c.verdict) continue;
+        const key = `${c.run}/${c.worker}`;
+        if (seen.has(key)) continue;
+        const st = readJson(path.join(root, '.playmaker', 'runs', c.run, c.worker, 'status.json'));
+        let state = st?.state || 'queued';
+        if (state === 'running' && !pidAlive(st.supervisorPid)) state = 'stale';
+        if (!TERMINAL.includes(state)) {
+          running.push(`${t.id} (challenge)`);
+          continue;
+        }
+        seen.add(key);
+        if (first) continue;
+        lines.push(`Playmaker: the ${PROVIDERS[c.provider]?.label || c.provider} challenger of task ${t.id} has finished. Sync the board (board wait or report) to read its verdict before you integrate.`);
       }
       // Open pull requests: asked once a minute, and only when gh is there to ask.
       if (polls % 20 === 0 && ghInstalled()) {
@@ -521,6 +736,7 @@ async function cmdWatch() {
 
 /** Kill a worker's supervisor and agent, and remove its worktree and branches. The task keeps its place on the board. */
 function stopTask(b, t) {
+  dropChallenger(t);
   const st = t.worker ? readJson(path.join(root, '.playmaker', 'runs', b.run, t.worker, 'status.json')) : null;
   if (st?.supervisorPid && pidAlive(st.supervisorPid)) killTree(st.supervisorPid);
   if (st?.pid && pidAlive(st.pid)) killTree(st.pid);
@@ -538,10 +754,17 @@ function cmdStop() {
   const b = load();
   if (sync(b).changed) save(b);
   for (const id of positional) if (!b.tasks.some((t) => t.id === id)) die(`no task "${id}".`);
-  const targets = b.tasks.filter((t) => t.status === 'in_progress' && (!positional.length || positional.includes(t.id)));
+  const wanted = (t) => !positional.length || positional.includes(t.id);
+  const targets = b.tasks.filter((t) => t.status === 'in_progress' && wanted(t));
   for (const t of targets) stopTask(b, t);
+  // A challenge alone is stopped without touching the delivery it reviews.
+  const challenges = b.tasks.filter((t) => t.status !== 'in_progress' && challenging(t) && wanted(t));
+  for (const t of challenges) {
+    dropChallenger(t);
+    t.history.push({ at: new Date().toISOString(), event: 'challenge-stopped' });
+  }
   save(b);
-  console.log(JSON.stringify({ stopped: targets.map((t) => t.id) }, null, 2));
+  console.log(JSON.stringify({ stopped: targets.map((t) => t.id), challengesStopped: challenges.length ? challenges.map((t) => t.id) : undefined }, null, 2));
 }
 
 function cmdRetry() {
@@ -572,9 +795,126 @@ function cmdReject() {
   const t = b.tasks.find((x) => x.id === id);
   if (!t) die(`no task "${id}".`);
   if (t.status !== 'delivered') die(`task "${id}" is "${t.status}", not "delivered".`, 2);
+  if (challenging(t)) die(`task "${id}" is being challenged by ${t.challenger.provider}. Wait for its verdict first.`, 2);
   failTask(b, t, `Rejected in review: ${note}`);
   save(b);
   console.log(`${id} -> ${t.status}`);
+}
+
+/**
+ * Start a challenger on a delivered task: a worker of another provider that reviews the branch and tries
+ * to break it, without fixing anything. Its verdict comes back through `wait` and `report`.
+ */
+function cmdChallenge() {
+  const id = positional[0];
+  if (!id) die('usage: challenge <task> [--provider id] [--model M] [--dry-run]');
+  const b = load();
+  if (sync(b).changed) save(b);
+  const t = b.tasks.find((x) => x.id === id);
+  if (!t) die(`no task "${id}".`);
+  if (t.status !== 'delivered') die(`task "${id}" is "${t.status}"; only a delivered task can be challenged.`, 2);
+  if (challenging(t)) die(`task "${id}" is already being challenged by ${t.challenger.provider}.`, 2);
+  const occupied = b.tasks.filter((x) => x.status === 'in_progress' || challenging(x)).length;
+  if (occupied >= b.cap) die('no free slot for a challenger (cap reached). Wait for a worker to finish.', 2);
+  const asked = t.challenge && typeof t.challenge === 'object' ? t.challenge : {};
+  const other = ladderOf(b, t).find((s) => s.provider !== t.provider);
+  const provider = flagValue('--provider') || asked.provider || other?.provider;
+  if (!provider) die(`name the challenger's provider: board challenge ${id} --provider <id>, or "challenge": { "provider": ... } in the task. It should not be ${t.provider}, which wrote the code.`);
+  if (!PROVIDER_IDS.includes(provider)) die(`unknown provider "${provider}". Known: ${PROVIDER_IDS.join(', ')}.`);
+  if (Date.parse(b.exhausted[provider]) > Date.now()) die(`${provider} is paused for quota until ${b.exhausted[provider]}.`, 2);
+  const model = flagValue('--model') || asked.model || (other?.provider === provider ? other.model : undefined);
+  const reviewBase = baseRef(b);
+  if (git(t.worktree, 'status', '--porcelain')) die('the delivery worktree is dirty; commit or resolve it before review.', 2);
+  if (!flag('--dry-run')) {
+    const rebased = spawnSync('git', ['rebase', reviewBase], { cwd: t.worktree, encoding: 'utf8' });
+    if (rebased.status !== 0) {
+      spawnSync('git', ['rebase', '--abort'], { cwd: t.worktree });
+      die(`prepare review: rebase failed. Resolve the delivery before challenging it.\n${rebased.stderr || rebased.stdout}`, 2);
+    }
+  }
+  const reviewedHead = git(t.worktree, 'rev-parse', 'HEAD');
+  const reviewedBase = git(root, 'rev-parse', reviewBase);
+  t.head = reviewedHead;
+  const w = makeWorker(root, {
+    run: b.run,
+    id: workerIdFor(t.id, `-c${b.tasks.reduce((n, x) => n + x.history.filter((h) => h.event === 'challenge').length, 0) + 1}`),
+    provider,
+    brief: challengeBrief(t, reviewedBase),
+    model,
+    allow: asked.allow || (provider === t.provider ? t.allow : []),
+    extraArgs: asked.extraArgs,
+    timeoutMin: t.timeoutMin || b.timeoutMin,
+    startPoint: t.head || t.branch,
+  });
+  console.log(`- challenge ${t.id}: ${PROVIDERS[provider].label}${provider === t.provider ? ' (the same provider that wrote it: a weaker check)' : ''}${w.installed ? '' : '  (NOT FOUND ON PATH)'}`);
+  console.log(`    command   ${commandLine(w.command, w.args)}`);
+  if (flag('--dry-run')) return console.log('\nDry run only. Nothing was started.');
+  if (!w.installed) die(`${provider} is not installed.`);
+  checkFree(root, w);
+  startWorker(root, w, { gates: b.gates, kind: 'challenger' });
+  t.challenger = { worker: w.id, run: b.run, provider, model, branch: w.branch, worktree: w.worktree, reviewedHead, reviewedBase };
+  t.history.push({ at: new Date().toISOString(), event: 'challenge', provider, worker: w.id });
+  save(b);
+  console.log(`\nChallenger started. Its verdict arrives through: node "${process.argv[1]}" wait`);
+}
+
+/** Providers paused for quota: list them, or lift a pause with --clear <provider>. */
+function cmdRecover() {
+  const b = load();
+  const recovered = [];
+  for (const t of b.tasks) {
+    if (t.launchIntent) {
+      const intent = t.launchIntent;
+      const dir = path.join(root, '.playmaker', 'runs', b.run, intent.worker);
+      const worker = readJson(path.join(dir, 'worker.json'));
+      const status = readJson(path.join(dir, 'status.json'));
+      if (worker && status) {
+        t.worker = intent.worker;
+        t.branch = intent.branch;
+        t.worktree = intent.worktree;
+        t.round = intent.round;
+        if (!t.branches.includes(t.branch)) t.branches.push(t.branch);
+        t.status = 'in_progress';
+        recovered.push({ id: t.id, action: 'attached acknowledged launch' });
+      } else {
+        t.status = 'refix';
+        t.feedback = 'Infrastructure interruption during launch. Inspect branch/worktree before retry; recovery did not start another worker.';
+        t.branch = intent.branch;
+        t.worktree = intent.worktree;
+        if (!t.branches.includes(t.branch)) t.branches.push(t.branch);
+        recovered.push({ id: t.id, action: 'launch interrupted; preserved resources for inspection' });
+      }
+      delete t.launchIntent;
+    }
+    // A merge may have landed just before the process died while saving the board.
+    const verified = t.facts?.verified?.commit;
+    if (!prMode(b) && t.status === 'delivered' && verified && tryGit(root, 'merge-base', '--is-ancestor', verified, b.base) !== null) {
+      t.status = 'to_test';
+      t.merged = verified;
+      t.facts.integrated = { commit: verified, at: new Date().toISOString(), recovered: true };
+      t.history.push({ at: new Date().toISOString(), event: 'merged', commit: verified, recovered: true });
+      recordScore(b, t, 'merged');
+      keepHowToTest(b, t);
+      // Recovery reports resources; it never discards uninspected work.
+      recovered.push({ id: t.id, action: 'reconciled verified commit already on base', worktree: t.worktree });
+    }
+  }
+  const changes = sync(b);
+  save(b);
+  console.log(JSON.stringify({ recovered, changes, note: 'No new workers launched. Inspect preserved resources before retrying.' }, null, 2));
+}
+
+function cmdQuota() {
+  const b = load();
+  const clear = flagValue('--clear');
+  if (clear) {
+    delete b.exhausted[clear];
+    save(b);
+  }
+  const now = Date.now();
+  const paused = Object.entries(b.exhausted).filter(([, until]) => Date.parse(until) > now);
+  if (flag('--json')) return console.log(JSON.stringify(Object.fromEntries(paused), null, 2));
+  console.log(paused.length ? paused.map(([p, until]) => `${p}: paused until ${until}`).join('\n') : 'No provider is paused for quota.');
 }
 
 function cmdRecall() {
@@ -705,6 +1045,7 @@ function cmdSet() {
     die('only the user promotes a task to "done". Pass --confirmed-by-user once they have said so.', 2);
   }
   t.status = status;
+  if (status === 'done') t.facts = { ...(t.facts || {}), userAccepted: { commit: t.merged || null, at: new Date().toISOString() } };
   if (status === 'refix' || status === 'postponed') t.note = flagValue('--note') || t.note;
   t.history.push({ at: new Date().toISOString(), event: `set:${status}`, note: flagValue('--note') });
   save(b);
@@ -721,7 +1062,22 @@ function cmdReport() {
   const groups = {};
   for (const t of b.tasks) (groups[t.status] ||= []).push(t);
   if (flag('--json')) {
-    return console.log(JSON.stringify(Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map((t) => ({ id: t.id, commit: t.merged, attempts: t.attempts, note: t.note, feedback: t.feedback }))])), null, 2));
+    const brief = (t) => ({
+      id: t.id,
+      provider: t.provider,
+      model: t.model,
+      rung: t.rung || undefined,
+      commit: t.merged,
+      attempts: t.attempts,
+      note: t.note,
+      feedback: t.feedback,
+      outcome: t.outcome,
+      facts: t.facts,
+      denied: t.denied,
+      challenge: t.challenger ? { provider: t.challenger.provider, verdict: t.challenger.verdict || 'running', findings: t.challenger.findings } : undefined,
+    });
+    const paused = Object.fromEntries(Object.entries(b.exhausted).filter(([, until]) => Date.parse(until) > Date.now()));
+    return console.log(JSON.stringify({ ...Object.fromEntries(Object.entries(groups).map(([k, v]) => [k, v.map(brief)])), quotaPaused: Object.keys(paused).length ? paused : undefined }, null, 2));
   }
   const order = ['to_test', 'done', 'delivered', 'in_review', 'in_progress', 'rework', 'refix', 'postponed', 'not_started'];
   for (const s of order) {
@@ -734,6 +1090,10 @@ function cmdReport() {
         t.merged ? `commit ${t.merged.slice(0, 8)}` : null,
         s === 'in_review' && t.pr?.url ? t.pr.url : null,
         t.attempts ? `${t.attempts} failed attempt(s)` : null,
+        t.rung ? `escalated to ${t.provider}${t.model ? ` ${t.model}` : ''}` : null,
+        t.challenger ? `challenge by ${t.challenger.provider}: ${t.challenger.verdict || 'running'}${t.challenger.findings?.length ? ` (${t.challenger.findings.length} finding(s))` : ''}` : null,
+        s === 'delivered' && t.denied ? `denied ${t.denied.length} action(s): tests may not have run` : null,
+        s === 'delivered' && t.outcome?.notDone?.length ? `not done: ${t.outcome.notDone.join('; ')}` : null,
         t.note,
         s === 'refix' || s === 'rework' ? t.feedback?.split('\n')[0] : null,
       ]
@@ -742,6 +1102,7 @@ function cmdReport() {
       console.log(`  - ${t.id}${extra ? `  (${extra})` : ''}`);
     }
   }
+  for (const [p, until] of Object.entries(b.exhausted)) if (Date.parse(until) > Date.now()) console.log(`quota: ${p} paused until ${until}`);
   const r = computeReady(b);
   if (r.blocked.length) {
     console.log('held');
@@ -771,9 +1132,15 @@ const commands = {
   import: cmdImport,
   howto: cmdHowto,
   totest: cmdToTest,
+  challenge: cmdChallenge,
+  quota: cmdQuota,
+  recover: cmdRecover,
 };
 if (!commands[cmd]) {
-  console.log('usage: board.mjs validate | show | ready | start | wait | integrate <task> | set <task> <status> | report | sync | watch | stop [task...] | retry <task> | reject <task> --note T | recall [task...] | context <task> --file F | page | retro | scorecard | import <plan.md> | howto <task> --file F | totest');
+  console.log('usage: board.mjs validate | show | ready | start | wait | integrate <task> | set <task> <status> | report | sync | watch | stop [task...] | retry <task> | reject <task> --note T | recall [task...] | context <task> --file F | page | retro | scorecard | import <plan.md> | howto <task> --file F | totest | challenge <task> [--provider id] | quota [--clear id]');
   process.exit(cmd ? 1 : 0);
 }
-await commands[cmd]();
+if (cmd === 'recover' && flag('--unlock')) unlockAbandoned(`${boardFile}.lock`);
+const readOnlyCommands = new Set(['validate', 'show', 'ready', 'recall', 'page', 'retro', 'scorecard', 'totest', 'watch', 'wait']);
+const release = readOnlyCommands.has(cmd) ? () => {} : acquireLock(`${boardFile}.lock`);
+try { await commands[cmd](); } finally { release(); }

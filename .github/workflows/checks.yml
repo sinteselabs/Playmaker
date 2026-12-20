@@ -68,9 +68,11 @@ jobs:
           npm pack --dry-run --json > packed.json
           node -e '
             const files = JSON.parse(require("fs").readFileSync("packed.json", "utf8"))[0].files.map((f) => f.path);
-            const missing = ["cli/playmaker.mjs", ".claude-plugin/plugin.json", "hooks/hooks.json", "scripts/board.mjs", "scripts/lib/launch.mjs", "skills/plan/SKILL.md", "skills/go/SKILL.md", "skills/board/SKILL.md", "scripts/doctor.mjs", "monitors/monitors.json", "hooks/panel.js", "scripts/lib/model.mjs", "scripts/lib/report.mjs", "skills/scorecard/SKILL.md", "scripts/lib/blueprint.mjs", "skills/totest/SKILL.md", "agents/reviewer.md", "scripts/lib/pr.mjs", "LICENSE"].filter((p) => !files.includes(p));
+            const missing = ["cli/playmaker.mjs", ".claude-plugin/plugin.json", "hooks/hooks.json", "scripts/board.mjs", "scripts/lib/launch.mjs", "skills/plan/SKILL.md", "skills/go/SKILL.md", "skills/board/SKILL.md", "scripts/doctor.mjs", "monitors/monitors.json", "hooks/panel.js", "scripts/lib/model.mjs", "scripts/lib/outcome.mjs", "scripts/lib/report.mjs", "skills/scorecard/SKILL.md", "scripts/lib/blueprint.mjs", "skills/totest/SKILL.md", "agents/reviewer.md", "scripts/lib/pr.mjs", "LICENSE"].filter((p) => !files.includes(p));
+            missing.push(...["scripts/specialist.mjs", "scripts/eval.mjs", "scripts/lib/specialists.mjs", "scripts/lib/evaluation.mjs", "scripts/lib/identity.mjs", "scripts/lib/lock.mjs", "skills/specialist/SKILL.md", "skills/specialist/references/contract.md", "schemas/specialist-contract.v1.json", "schemas/specialist-result.v1.json", "examples/specialist-spec.json", "evals/specialists.json"].filter((p) => !files.includes(p)));
             if (missing.length) { console.error("the package would not carry: " + missing.join(", ")); process.exit(1); }
             const tests = files.filter((p) => p.startsWith("tests/"));
             if (tests.length) { console.error("the package would carry the tests: " + tests.join(", ")); process.exit(1); }
             console.log(files.length + " files, with the plugin, the skills and the CLI");
           '
+      - run: npm run test:package

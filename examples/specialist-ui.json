@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "ui-review-001",
+  "role": "uiux-qa",
+  "question": "Exercise the supplied UI with the browser. Check keyboard operation and that saved state survives reloading. Use only this isolated fixture.",
+  "context": "independent",
+  "artifacts": [{ "id": "app", "path": "examples/qa-app.mjs" }],
+  "criteria": [
+    { "id": "keyboard", "text": "Saving a note works using only the keyboard." },
+    { "id": "persistence", "text": "A saved note remains after reloading the page." }
+  ],
+  "permissions": { "write": false, "tools": ["read", "browser"] },
+  "budget": { "timeoutSec": 600 },
+  "requires": [],
+  "runtime": {
+    "command": "node",
+    "args": ["inputs/app.mjs"],
+    "url": "http://127.0.0.1:47173",
+    "readyTimeoutSec": 10
+  }
+}
