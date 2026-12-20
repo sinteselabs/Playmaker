@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "spec-review-001",
+  "role": "spec-comprehension",
+  "question": "Can a builder implement this spec without inventing product decisions? Report contradictions and missing acceptance criteria.",
+  "context": "independent",
+  "artifacts": [{ "id": "spec", "path": "evals/specs/ambiguous.md" }],
+  "criteria": [
+    { "id": "response", "text": "The API response has one unambiguous representation." },
+    { "id": "recovery", "text": "Failure and recovery behavior has testable acceptance criteria." }
+  ],
+  "permissions": { "write": false, "tools": ["read"] },
+  "budget": { "timeoutSec": 300 },
+  "requires": []
+}

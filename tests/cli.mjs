@@ -44,7 +44,48 @@ const agyAllow = PROVIDERS.agy.build({ prompt: 'p', model: '', allow: ['command(
 const settings = agyAllow[agyAllow.indexOf('--settings') + 1];
 assert.deepEqual(JSON.parse(settings), { permissions: { allow: ['command(npm test)'] } }, 'allow goes through --settings, for this session only');
 
+// no provider pins a model: without one, each CLI runs its own current default ----
+for (const [id, p] of Object.entries(PROVIDERS)) {
+  const args = p.build({ prompt: 'p', model: '', allow: [], extra: [], resultPath: 'r.md' });
+  assert.ok(!args.some((a) => /^(--model|-m)$/.test(a)), `${id}: no model given, no model flag`);
+}
+
+// what a finished worker left: outcome, quota, denied, the ladder ------------
+const o = await import('../scripts/lib/outcome.mjs');
+assert.deepEqual(o.parseOutcome('text\n```json\n{"status": "Blocked", "blockedBy": "no API"}\n```\n').status, 'blocked');
+assert.equal(o.parseOutcome('```json\n{"status": "done"}\n```\nthen\n```json\n{"status": "partial", "notDone": ["x"]}\n```').status, 'partial', 'the last block wins');
+assert.equal(o.parseOutcome('```json\nnot json\n```'), null);
+assert.equal(o.parseOutcome('no block at all'), null);
+assert.match(o.detectQuota('ok\nError: RESOURCE_EXHAUSTED\n'), /RESOURCE_EXHAUSTED/);
+assert.match(o.detectQuota("You've reached your usage limit. Limit will reset at 5pm"), /usage limit/);
+assert.equal(o.detectQuota('wrote test: expect(status).toBe(429)'), null, 'a bare 429 in code is not quota');
+assert.deepEqual(o.detectDenied('a\nTool call soft-denied: run_command\nb'), ['Tool call soft-denied: run_command']);
+const ladderBoard = { escalation: [{ provider: 'agy', model: 'pro' }, { provider: 'claude' }] };
+const climber = { provider: 'agy', rung: 0 };
+assert.equal(o.maxRounds(ladderBoard, climber), 3, 'one round per step, plus the first');
+assert.equal(o.maxRounds({}, climber), 2, 'without a ladder, two rounds as before');
+assert.deepEqual(o.nextRung(ladderBoard, climber, 0).step, { provider: 'agy', model: 'pro' });
+const future = new Date(Date.now() + 60000).toISOString();
+assert.deepEqual(o.nextRung(ladderBoard, climber, Date.now(), { agy: future }).step, { provider: 'claude' }, 'a paused provider is skipped');
+const moved = { provider: 'agy', model: 'flash', allow: ['command(npm test)'], rung: 0 };
+o.applyRung(moved, { index: 2, step: { provider: 'claude' } });
+assert.deepEqual([moved.provider, moved.model, moved.allow, moved.rung], ['claude', undefined, [], 2], "allow rules stay with the CLI they belong to");
+
 // a plan laid out as a table imports like a numbered list -------------------
+const { withDefaults, computeReady } = await import('../scripts/lib/model.mjs');
+const reviewedBoard = withDefaults({ cap: 1, tasks: [
+  { id: 'reviewed', provider: 'claude', owns: ['a/'], status: 'delivered', challenger: { provider: 'codex' } },
+  { id: 'waiting', provider: 'claude', owns: ['b/'] },
+] });
+assert.deepEqual(computeReady(reviewedBoard).batch, [], 'a challenger occupies the only worker slot');
+reviewedBoard.tasks[0].challenger.verdict = 'pass';
+assert.deepEqual(computeReady(reviewedBoard).batch, ['waiting'], 'a completed challenge frees its slot');
+const { layout } = await import('../hooks/panel.js');
+reviewedBoard.tasks[0].challenger.verdict = undefined;
+const reviewLayout = layout({ board: reviewedBoard, ready: computeReady(reviewedBoard), workers: {}, now: Date.now() });
+assert.equal(reviewLayout.sections[0].rows[0].action, undefined, 'a running challenge hides the merge button');
+assert.ok(reviewLayout.actions.some((a) => a.skill === 'stop'), 'a challenge can be stopped from the panel');
+
 const { parsePlan } = await import('../scripts/lib/blueprint.mjs');
 assert.deepEqual(
   parsePlan(['## Tasks', '| No | Task | Spec |', '|---|---|---|', '| 01-01 | Create API | `specs/01-01-api.md` |', '| 01-02 | Login | Sign in. | `docs/specs/01-02-login.md` |', '| x | `notes.md` |'].join('\n')),
@@ -64,7 +105,7 @@ assert.deepEqual(fs.readdirSync(tmp), [], 'dry run wrote nothing');
 const first = cli(['init'], tmp);
 assert.equal(first.status, 0, first.stderr);
 const SKILLS = fs.readdirSync(path.join(ROOT, 'skills')).sort();
-assert.deepEqual(SKILLS, ['board', 'doctor', 'done', 'go', 'merge', 'park', 'plan', 'retry', 'scorecard', 'stop', 'totest']);
+assert.deepEqual(SKILLS, ['board', 'doctor', 'done', 'go', 'merge', 'park', 'plan', 'retry', 'scorecard', 'specialist', 'stop', 'totest']);
 for (const dir of ['.claude/skills', '.agents/skills']) {
   for (const skill of SKILLS) {
     const file = path.join(tmp, dir, `playmaker-${skill}`, 'SKILL.md');

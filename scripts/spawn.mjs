@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { checkFree, makeWorker, startWorker } from './lib/launch.mjs';
 import { PROVIDERS } from './lib/providers.mjs';
 import { git, isWin, killTree, quoteWin, readJson, repoRoot, tryGit, writeJsonAtomic } from './lib/util.mjs';
+import { detectDenied, detectQuota } from './lib/outcome.mjs';
 
 const MAX_WORKERS = 6;
 
@@ -116,6 +117,16 @@ function supervise(workerDir) {
     status.head = tryGit(worker.worktree, 'rev-parse', 'HEAD');
     const changed = tryGit(worker.worktree, 'diff', '--name-only', `${worker.baseSha}..HEAD`);
     status.filesChanged = changed ? changed.split('\n').filter(Boolean).length : 0;
+    // Two signals the exit code hides: out of quota, and actions denied without a prompt.
+    try {
+      const log = fs.readFileSync(logFile, 'utf8').slice(-200000);
+      const quota = detectQuota(log);
+      if (quota) status.quota = quota;
+      const denied = detectDenied(log);
+      if (denied.length) status.denied = denied;
+    } catch {
+      /* no log, no signal */
+    }
     save();
     process.exit(0);
   };

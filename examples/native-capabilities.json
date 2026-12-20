@@ -1,0 +1,9 @@
+{
+  "freshContext": true,
+  "readOnly": true,
+  "structuredOutput": true,
+  "cancel": true,
+  "browser": true,
+  "runtime": true,
+  "memoryIsolation": false
+}

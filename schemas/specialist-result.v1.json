@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sinteselabs/Playmaker/schemas/specialist-result.v1.json",
+  "title": "Playmaker specialist result v1",
+  "type": "object",
+  "required": ["schemaVersion", "invocationId", "contractDigest", "status", "artifacts", "criteria", "findings", "unknowns"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "invocationId": { "type": "string" },
+    "contractDigest": { "type": "string" },
+    "status": { "enum": ["pass", "fail", "blocked"] },
+    "artifacts": { "type": "array", "items": { "type": "object", "required": ["id", "sha256"], "properties": { "id": { "type": "string" }, "sha256": { "type": "string" } } } },
+    "criteria": { "type": "array", "items": { "type": "object", "required": ["id", "status", "evidence"], "properties": { "id": { "type": "string" }, "status": { "enum": ["met", "unmet", "unknown"] }, "evidence": { "$ref": "#/$defs/strings" } } } },
+    "findings": { "type": "array", "items": { "type": "object", "required": ["criterionId", "severity", "artifactId", "observation", "evidence", "inference", "unknowns"], "properties": { "criterionId": { "type": "string" }, "severity": { "enum": ["critical", "high", "medium", "low", "info"] }, "artifactId": { "type": "string" }, "observation": { "type": "string", "minLength": 1 }, "evidence": { "type": "string", "minLength": 1 }, "inference": { "type": "string" }, "unknowns": { "$ref": "#/$defs/strings" } } } },
+    "unknowns": { "$ref": "#/$defs/strings" },
+    "runtimeEvidence": { "type": "object", "required": ["url", "journeys", "visuals"], "properties": { "url": { "type": "string" }, "journeys": { "type": "array" }, "visuals": { "type": "array", "minItems": 1 } } }
+  },
+  "$defs": { "strings": { "type": "array", "items": { "type": "string" } } },
+  "$comment": "Runtime validation checks invocation/artifact identities, criterion completeness, pass consistency and UI journey/image evidence. Observation truth is reviewed by the manager."
+}

@@ -1,6 +1,6 @@
 {
   "name": "playmakerlabs",
-  "version": "0.7.3",
+  "version": "0.9.0",
   "description": "Parallel multi-agent orchestration: one manager agent runs workers on the CLIs you already have (Claude Code, Codex, Gemini, Antigravity, Copilot) in isolated git worktrees.",
   "license": "MIT",
   "type": "module",
@@ -18,12 +18,18 @@
     "monitors/",
     "scripts/",
     "skills/",
+    "docs/",
+    "examples/",
+    "evals/",
+    "schemas/",
+    "CHANGELOG.md",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
-    "test": "node tests/cli.mjs",
-    "test:e2e": "node tests/board.mjs && node tests/smoke.mjs && node tests/commands.mjs && node tests/memory.mjs && node tests/integrations.mjs && node tests/prmode.mjs"
+    "test": "node tests/cli.mjs && node tests/specialist.mjs",
+    "test:package": "node tests/package.mjs",
+    "test:e2e": "node tests/board.mjs && node tests/smoke.mjs && node tests/commands.mjs && node tests/memory.mjs && node tests/integrations.mjs && node tests/prmode.mjs && node tests/orchestration.mjs && node tests/harness.mjs"
   },
   "author": "Síntese Labs",
   "homepage": "https://github.com/sinteselabs/Playmaker#readme",

@@ -5,7 +5,7 @@
 // plugin's commands, as if the user had typed it, so the manager agent stays the board's only
 // writer and does the judgement. The pane opens with /playmaker, or by itself when a run starts
 // (the "Live board" option turns that off).
-import { computeReady, withDefaults } from '../scripts/lib/model.mjs';
+import { challenging, computeReady, withDefaults } from '../scripts/lib/model.mjs';
 import { PROVIDERS } from '../scripts/lib/providers.mjs';
 
 const PANE = 'playmaker-board';
@@ -79,7 +79,11 @@ export function layout(v) {
     },
     {
       title: 'Delivered, to review',
-      rows: having('delivered').map((t) => ({ id: t.id, glyph: '◆', color: 'magenta', detail: `by ${label(t)}`, action: { label: board.integration === 'pr' ? 'Open PR' : 'Merge', skill: 'merge' } })),
+      rows: having('delivered').map((t) => ({
+        id: t.id, glyph: '◆', color: 'magenta',
+        detail: `by ${label(t)}${t.challenger ? ` · challenge: ${t.challenger.verdict || 'running'}` : t.challenge ? ' · challenge required' : ''}${t.denied?.length ? ' · actions denied' : ''}`,
+        action: challenging(t) ? undefined : { label: board.integration === 'pr' ? 'Open PR' : 'Merge', skill: 'merge' },
+      })),
     },
     {
       title: 'In review',
@@ -118,7 +122,7 @@ export function layout(v) {
   const merged = done + having('to_test').length;
   const actions = [];
   if (!running.length && ready.batch.length) actions.push({ label: 'Go', skill: 'go', hotkey: 'g' });
-  if (running.length) actions.push({ label: 'Stop', skill: 'stop', hotkey: 's' });
+  if (running.length || board.tasks.some(challenging)) actions.push({ label: 'Stop', skill: 'stop', hotkey: 's' });
   actions.push({ label: 'Report', skill: 'board', hotkey: 'r' });
   return {
     header: `${merged} of ${board.tasks.length} merged · base ${board.base} · up to ${board.cap} at once`,
@@ -163,7 +167,7 @@ async function openPane($, focus) {
 async function tick($) {
   view = await readView($);
   const next = view
-    ? JSON.stringify([view.board.tasks.map((t) => [t.id, t.status, t.round]), Object.values(view.workers).map((w) => w.state), Math.floor(view.now / 60000)])
+    ? JSON.stringify([view.board.tasks.map((t) => [t.id, t.status, t.round, t.challenger?.verdict, challenging(t), t.denied?.length]), Object.values(view.workers).map((w) => w.state), Math.floor(view.now / 60000)])
     : '';
   if (view) {
     const delivered = deliveredIds(view);

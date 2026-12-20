@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS, PROVIDER_IDS, WORKER_PROMPT } from './providers.mjs';
 import { git, tryGit, which, writeJsonAtomic } from './util.mjs';
+import { OUTCOME_SPEC } from './outcome.mjs';
 
 export const ID_RE = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const SUPERVISOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'spawn.mjs');
@@ -20,7 +21,20 @@ export function ensureExcluded(root, patterns = ['.playmaker/']) {
   if (missing.length) fs.appendFileSync(excludeFile, `${current && !current.endsWith('\n') ? '\n' : ''}${missing.join('\n')}\n`);
 }
 
-export function workerFooter(w, gates = [], lore = false) {
+export function workerFooter(w, gates = [], lore = false, kind = 'worker') {
+  if (kind === 'challenger') {
+    return [
+      '',
+      '---',
+      'Playmaker rules (added automatically)',
+      `- You are challenger "${w.id}" of run "${w.run}", in a git worktree on branch ${w.branch}. Work only there.`,
+      '- Review and test; do not fix the delivery. Commit nothing you want kept: this branch is deleted after your report.',
+      '- Do not merge, push, checkout, switch or reset, and do not touch any other worktree. Do not start other agents.',
+      ...(gates.length ? ["- The project's gates, which you may run:", ...gates.map((g) => `    ${g}`)] : []),
+      '- End with the JSON block the task asks for.',
+      '',
+    ].join('\n');
+  }
   const lines = [
     '',
     '---',
@@ -43,6 +57,7 @@ export function workerFooter(w, gates = [], lore = false) {
   lines.push(
     '- Finish with a report that states: what you built, the commit hash, each gate you ran with a summary of its real output, anything you could not do or did not verify, and any decision you took that the user would normally take.',
     '- End the report with a section headed exactly "How to test": what a person runs or opens to see the change working, and what they should see. It goes to the list of what the user still has to test.',
+    `- ${OUTCOME_SPEC.split('\n').join('\n  ')}`,
     ''
   );
   return lines.join('\n');
@@ -92,20 +107,20 @@ export function checkFree(root, w) {
 }
 
 /** Create the worktree and branch, write the brief, start the detached supervisor. */
-export function startWorker(root, w, { gates = [], lore = false } = {}) {
+export function startWorker(root, w, { gates = [], lore = false, kind = 'worker' } = {}) {
   checkFree(root, w);
   ensureExcluded(root);
   fs.mkdirSync(path.dirname(w.worktree), { recursive: true });
   git(root, 'worktree', 'add', '-b', w.branch, w.worktree, w.baseSha);
   fs.mkdirSync(path.join(w.worktree, '.playmaker'), { recursive: true });
-  const brief = w.brief.trimEnd() + '\n' + workerFooter(w, gates, lore);
+  const brief = w.brief.trimEnd() + '\n' + workerFooter(w, gates, lore, kind);
   fs.writeFileSync(path.join(w.worktree, '.playmaker', 'brief.md'), brief);
 
   fs.mkdirSync(w.workerDir, { recursive: true });
   fs.writeFileSync(path.join(w.workerDir, 'brief.md'), brief);
   const { brief: _brief, installed: _installed, ...record } = w;
   writeJsonAtomic(path.join(w.workerDir, 'worker.json'), { ...record, createdAt: new Date().toISOString() });
-  writeJsonAtomic(path.join(w.workerDir, 'status.json'), { state: 'queued' });
+  writeJsonAtomic(path.join(w.workerDir, 'status.json'), { state: 'queued', queuedAt: new Date().toISOString() });
 
   const sup = spawn(process.execPath, [SUPERVISOR, '--supervise', w.workerDir], {
     detached: true,

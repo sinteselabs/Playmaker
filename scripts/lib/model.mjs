@@ -13,6 +13,8 @@ export function withDefaults(b) {
   b.timeoutMin = b.timeoutMin || 30;
   b.tasks = b.tasks || [];
   b.integration = b.integration || 'merge';
+  b.exhausted = b.exhausted || {};
+  b.quotaPauseMin = b.quotaPauseMin || 60;
   for (const t of b.tasks) {
     t.status = t.status || 'not_started';
     t.deps = t.deps || [];
@@ -21,6 +23,7 @@ export function withDefaults(b) {
     t.resources = t.resources || [];
     t.attempts = t.attempts || 0;
     t.round = t.round || 0;
+    t.rung = t.rung || 0;
     t.branches = t.branches || [];
     t.history = t.history || [];
   }
@@ -38,10 +41,15 @@ export function collides(a, b) {
   return null;
 }
 
+/** True while a challenger reviews a delivery: it holds a worker slot until its verdict is in. */
+export const challenging = (t) => Boolean(t.challenger && !t.challenger.verdict);
+
 /** What is running, what could start now (the batch), and why every other waiting task is held. */
-export function computeReady(b) {
+export function computeReady(b, now = Date.now()) {
   const byId = new Map(b.tasks.map((t) => [t.id, t]));
   const running = b.tasks.filter((t) => t.status === 'in_progress');
+  const challengers = b.tasks.filter(challenging).length;
+  const paused = (p) => b.exhausted?.[p] && Date.parse(b.exhausted[p]) > now;
   // A task whose pull request is open takes no worker slot, but its files are still taken.
   const inReview = b.tasks.filter((t) => t.status === 'in_review');
   const candidates = [];
@@ -50,6 +58,10 @@ export function computeReady(b) {
     if (!['not_started', 'rework'].includes(t.status)) continue;
     if (t.blockedOnUser) {
       blocked.push({ id: t.id, why: 'waiting for something only the user can do' });
+      continue;
+    }
+    if (paused(t.provider)) {
+      blocked.push({ id: t.id, why: `${t.provider} is out of quota until ${b.exhausted[t.provider]}` });
       continue;
     }
     const unmet = t.deps.filter((d) => !MERGED.has(byId.get(d)?.status));
@@ -61,7 +73,7 @@ export function computeReady(b) {
     candidates.push(t);
   }
   const batch = [];
-  const slots = b.cap - running.length;
+  const slots = b.cap - running.length - challengers;
   for (const c of candidates) {
     if (batch.length >= slots) {
       blocked.push({ id: c.id, why: 'no free slot (cap reached)' });

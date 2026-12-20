@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "specialists-development-v1",
+  "cases": [
+    { "id": "ambiguous-spec", "split": "development", "artifact": "specs/ambiguous.md", "criteria": ["response", "recovery"], "expectedFindings": ["response", "recovery"] },
+    { "id": "clear-spec", "split": "development", "artifact": "specs/clear.md", "criteria": ["response", "recovery"], "expectedFindings": [] },
+    { "id": "broken-ui", "split": "development", "artifact": "../examples/qa-app.mjs", "criteria": ["keyboard", "persistence"], "expectedFindings": ["keyboard", "persistence"] }
+  ]
+}

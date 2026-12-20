@@ -180,7 +180,7 @@ export function scoreSummary(entries) {
   const markdown = [
     '# Playmaker provider scorecard',
     '',
-    `${entries.length} finished task(s): merged, or parked as ReFix after two failed rounds.`,
+    `${entries.length} finished task(s): merged, or parked as ReFix after the failed-round limit.`,
     '',
     '| Provider | Tasks | Merged | First round | Parked | Average rounds | Median minutes |',
     '|---|---|---|---|---|---|---|',

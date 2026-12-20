@@ -84,6 +84,50 @@ for (const id of PROVIDER_IDS) {
 }
 if (!installed.length) add('fail', 'agent CLIs', `none found. Install at least one of: ${PROVIDER_IDS.map((id) => PROVIDERS[id].bin).join(', ')}`);
 
+// ---------------------------------------------------------------- models pinned in the board
+
+// A task with no model runs on its CLI's own default, which moves with the CLI. A pinned model does not,
+// and can stay on the board long after a better one replaced it in that role. So each pinned model is
+// checked where the CLI can list its models (agy), and shown for a look everywhere else.
+if (board) {
+  const pinned = new Map();
+  const note = (provider, model, where) => {
+    if (!provider || !model) return;
+    const key = `${provider}\u0000${model}`;
+    if (!pinned.has(key)) pinned.set(key, { provider, model, where: [] });
+    pinned.get(key).where.push(where);
+  };
+  for (const s of board.escalation || []) note(s.provider, s.model, 'escalation');
+  for (const t of board.tasks || []) {
+    note(t.provider, t.model, t.id);
+    for (const s of t.escalation || []) note(s.provider, s.model, `${t.id} escalation`);
+    if (t.challenge && typeof t.challenge === 'object') note(t.challenge.provider, t.challenge.model, `${t.id} challenge`);
+  }
+  let agyModels = null;
+  if ([...pinned.values()].some((p) => p.provider === 'agy') && installed.includes('agy')) {
+    const r = runCommand('agy', ['models'], { timeout: 30000 });
+    if (r.status === 0) {
+      agyModels = new Set();
+      for (const line of String(r.stdout).split(/\r?\n/)) {
+        const [id, name] = line.split('\t');
+        if (name) {
+          agyModels.add(id.trim());
+          agyModels.add(name.trim());
+        }
+      }
+    }
+  }
+  for (const { provider, model, where } of pinned.values()) {
+    const used = `used by ${where.slice(0, 4).join(', ')}${where.length > 4 ? ` and ${where.length - 4} more` : ''}`;
+    if (provider === 'agy' && agyModels) {
+      const known = agyModels.has(model);
+      add(known ? 'ok' : 'warn', 'model', known ? `${provider} ${model} is offered by agy (${used}). Check agy models for a newer one in the same role.` : `${provider} ${model} is no longer in agy models (${used}). Pick a current one, or leave the model empty to use agy's default.`);
+    } else {
+      add('warn', 'model', `${provider} ${model} is pinned (${used}). Make sure it is still the best one for that role; an empty model follows the CLI's own default.`);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- gates and smoke, in a scratch checkout
 
 const wantGates = argv.includes('--gates');
