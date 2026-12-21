@@ -11,7 +11,7 @@ This record separates software correctness, actual browser behavior and explorat
 
 Handoff regressions cover draft launch refusal without consuming attempts, explicit dependencies, conflicting producer/consumer shapes, unavailable gate prerequisites, incomplete scope, stale source/configuration approval, stable task-qualified acceptance IDs, independent packet projections and design mutation before/after gates. Manual boards remain compatible.
 
-CI covers Linux, macOS and Windows, with CLI/unit checks on Node 22 and 24. The exact release commit and current checks are available in [PR #13](https://github.com/sinteselabs/Playmaker/pull/13). Fake-provider lifecycle checks are software tests, not model-quality measurements.
+CI covers Linux, macOS 26 Intel and Windows, with CLI/unit checks on Node 22 and 24. The macOS ARM pool reported capacity shortages and cancelled an earlier job before execution; the final matrix uses the [standard Intel runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) without removing macOS tests. Branch/PR concurrency cancels duplicate or superseded runs. The exact release commit and current checks are available in [PR #13](https://github.com/sinteselabs/Playmaker/pull/13). Fake-provider lifecycle checks are software tests, not model-quality measurements.
 
 ## Actual browser execution
 

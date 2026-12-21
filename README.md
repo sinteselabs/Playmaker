@@ -576,7 +576,8 @@ claude plugin test          # the live board pane, with no session (tests/panel.
 claude plugin validate .    # the manifest and the hooks module, as Claude Code reads them
 ```
 
-CI runs all of them on every change.
+CI runs them on every change, with Linux, macOS 26 Intel and Windows coverage;
+CLI/unit checks use Node 22 and 24. Duplicate branch/PR runs are cancelled.
 
 ## Layout
 
