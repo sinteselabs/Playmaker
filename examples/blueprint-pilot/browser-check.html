@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Playmaker browser QA</title>
+<style>body{font:16px system-ui;margin:24px;background:#f3f1eb;color:#182a25}iframe{border:1px solid #aaa;background:white;max-width:100%}pre{white-space:pre-wrap}button{font:inherit;padding:10px}#summary{font-size:24px;font-weight:bold}</style>
+<h1>Playmaker · actual browser checks</h1><p>This disposable fixture tests the real client in an iframe. Storage uses a separate test key. Error conditions use explicit fault injection.</p>
+<button id="run">Run checks</button><p id="summary" role="status">Not run</p><pre id="log"></pre><iframe title="Catalog under test" width="390" height="840"></iframe>
+<script type="module">
+const frame=document.querySelector('iframe'),log=document.querySelector('#log'),summary=document.querySelector('#summary');
+const storageKey='playmaker-browser-qa-v1';
+function bootstrap(config){
+  const storage=window.localStorage,realFetch=window.fetch.bind(window);
+  window.__requests=0;window.__release=null;window.__fail=Boolean(config.fail);
+  Object.defineProperty(window,'localStorage',{value:{getItem:()=>{if(config.readFailure)throw Error('injected read failure');return storage.getItem('playmaker-browser-qa-v1')},setItem:(key,value)=>{if(config.writeFailure)throw Error('injected quota failure');storage.setItem('playmaker-browser-qa-v1',value)}}});
+  window.fetch=async(...args)=>{window.__requests++;if(config.delay)await new Promise(resolve=>window.__release=resolve);if(window.__fail)return new Response('{}',{status:503});const r=await realFetch(...args);if(config.empty)return new Response('[]');if(config.missing)return new Response(JSON.stringify((await r.json()).filter(p=>p.categoria!=='Papelaria')));return r};
+}
+const wait=async(test)=>{const end=Date.now()+5000;while(!test()){if(Date.now()>end)throw Error('UI did not reach expected state');await new Promise(r=>setTimeout(r,20))}};
+const html=await(await fetch('/')).text();
+const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(html.replace(/\r\n/g,'\n'))))).map(b=>b.toString(16).padStart(2,'0')).join('');
+async function load(config={},width=390){
+  frame.width=String(width);
+  frame.srcdoc=html.replace('<script type="module">',`<script>(${bootstrap.toString()})(${JSON.stringify(config)})<\/script><script type="module">`);
+  await new Promise(resolve=>frame.onload=resolve);
+  await wait(()=>config.delay?frame.contentWindow.__release:frame.contentDocument.querySelector('#save').disabled===false||frame.contentDocument.querySelector('#retry').hidden===false);
+  return {w:frame.contentWindow,d:frame.contentDocument};
+}
+let rows=[];
+const check=(name,test)=>{if(!test)throw Error(name);rows.push({name,status:'passed'});log.textContent+=`PASS ${name}\n`};
+const fill=(d,id,value)=>{const e=d.getElementById(id);e.value=value;e.dispatchEvent(new Event(id==='category'?'change':'input',{bubbles:true}))};
+const save=(d,name)=>{fill(d,'preset-name',name);d.getElementById('save-form').requestSubmit()};
+document.querySelector('#run').onclick=async()=>{
+  rows=[];log.textContent='';summary.textContent='Running…';document.querySelector('#run').disabled=true;
+  localStorage.removeItem(storageKey);
+  try{
+    let {w,d}=await load({delay:true});
+    check('loading disables save',d.querySelector('#save').disabled&&d.querySelector('#status').textContent.includes('Carregando'));
+    w.__release();await wait(()=>!d.querySelector('#save').disabled);
+    check('public-only products and original order',[...d.querySelectorAll('article h2')].map(e=>e.textContent).join('|')==='Caderno Azul|Caneca Síntese|Caderno Verde');
+    check('BRL centavos formatting',d.querySelector('article').textContent.includes('25,90'));
+    fill(d,'query',' CADERNO ');fill(d,'category','Papelaria');check('trim/case/category AND',d.querySelectorAll('article').length===2);
+    fill(d,'category','Casa');check('no matches distinct from error',!d.querySelectorAll('article').length&&d.querySelector('#status').textContent.includes('Nenhum resultado')&&!d.querySelector('#error').textContent);
+    fill(d,'category','Papelaria');save(d,' Cadernos ');check('trimmed preset stored',JSON.parse(localStorage.getItem(storageKey))[0].name==='Cadernos');
+    check('only filter fields stored',Object.keys(JSON.parse(localStorage.getItem(storageKey))[0]).sort().join(',')==='category,name,query');
+    save(d,'CADERNOS');check('duplicate refused without overwrite',d.querySelector('#feedback').textContent.includes('Já existe')&&d.querySelectorAll('#presets li').length===1);
+    save(d,'😀'.repeat(31));check('31 Unicode codepoints refused',d.querySelector('#feedback').textContent.includes('30 caracteres'));
+    save(d,'😀'.repeat(30));save(d,'Terceiro');save(d,'Quarto');check('three preset limit',d.querySelector('#feedback').textContent.includes('Limite')&&d.querySelectorAll('#presets li').length===3);
+    check('filtering does not refetch',w.__requests===1);
+    ({w,d}=await load());check('real localStorage persists across document reload',d.querySelectorAll('#presets li').length===3);
+    check('active filters reset on reload',d.querySelector('#query').value===''&&d.querySelector('#category').value===''&&d.querySelectorAll('article').length===3);
+    d.querySelector('#presets button').click();check('apply restores query and category',d.querySelector('#query').value===' CADERNO '&&d.querySelector('#category').value==='Papelaria'&&d.querySelectorAll('article').length===2);
+    ({w,d}=await load({missing:true}));d.querySelector('#presets button').click();check('missing saved category remains visible',d.querySelector('#category').selectedOptions[0].textContent.includes('indisponível')&&d.querySelectorAll('article').length===0);
+    fill(d,'category','');fill(d,'query','');check('All category recovers',d.querySelectorAll('article').length===1);
+    d.querySelectorAll('#presets button')[1].click();check('delete persists and restores focus',JSON.parse(localStorage.getItem(storageKey)).length===2&&d.activeElement.id==='preset-name');
+    localStorage.setItem(storageKey,'{corrupt');({w,d}=await load());save(d,'Memory');check('corrupt storage warns and uses page memory',d.querySelector('#warning').textContent.includes('só nesta página')&&d.querySelector('#feedback').textContent.includes('apenas nesta página'));
+    localStorage.removeItem(storageKey);({w,d}=await load({writeFailure:true}));save(d,'Quota');check('injected quota failure never promises persistence',d.querySelector('#feedback').textContent.includes('apenas nesta página')&&localStorage.getItem(storageKey)===null);
+    ({w,d}=await load({readFailure:true}));check('injected storage read denial warns',d.querySelector('#warning').textContent.includes('indisponível'));
+    ({w,d}=await load({fail:true}));check('failed API disables save and exposes retry',d.querySelector('#save').disabled&&!d.querySelector('#retry').hidden&&d.querySelector('#error').textContent.includes('Não foi possível'));
+    w.__fail=false;d.querySelector('#retry').click();await wait(()=>!d.querySelector('#save').disabled);check('retry recovers API',d.querySelectorAll('article').length===3&&!d.querySelector('#error').textContent);
+    ({w,d}=await load({empty:true}));check('catalog empty differs from no matches',d.querySelector('#status').textContent.includes('Nenhum produto disponível'));
+    ({w,d}=await load());fill(d,'query','sintese');check('accents are preserved',!d.querySelectorAll('article').length);fill(d,'query','');
+    check('390px layout has no horizontal overflow',w.innerWidth===390&&d.documentElement.scrollWidth<=390);
+    for(const id of ['query','category','preset-name'])check(`label association: ${id}`,Boolean(d.getElementById(id).labels.length));
+    check('feedback/status/error expose live semantics',d.querySelector('#status').getAttribute('aria-live')==='polite'&&d.querySelector('#feedback').getAttribute('role')==='status'&&d.querySelector('#error').getAttribute('role')==='alert');
+    ({w,d}=await load({},1024));check('desktop layout has no horizontal overflow',w.innerWidth===1024&&d.documentElement.scrollWidth<=1024);
+    frame.width='390';
+    summary.textContent=`PASS · ${rows.length} browser assertions · 390px + 1024px`;
+  }catch(error){rows.push({name:error.message,status:'failed'});summary.textContent=`FAIL · ${error.message}`;log.textContent+=summary.textContent}
+  const report={schemaVersion:1,executedAt:new Date().toISOString(),userAgent:navigator.userAgent,clientSha256:hash,checks:rows,passed:rows.every(r=>r.status==='passed'),limits:['Storage/API errors use explicit fault injection.','DOM focus and live-region semantics do not establish spoken screen-reader output.','Native keyboard activation is a separate manual journey.']};
+  await fetch('/_qa/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
+  document.querySelector('#run').disabled=false;
+};
+</script></html>

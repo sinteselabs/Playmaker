@@ -2,14 +2,19 @@
 
 # 🎯 Playmaker
 
-> **Your agent notices when the work can run in parallel, and offers to manage it.**
+> **An execution harness for agent teams, specialist reviews and verifiable delivery.**
 
 A plugin and a set of skills that turn the agent you are talking to into the
 manager of a parallel run: it proposes the split, you approve, and workers run
 on the agent CLIs you already have installed and signed in (Claude Code, Codex,
 Gemini, Antigravity, Copilot), each in its own git worktree and branch.
 
-Playmaker also runs specialist contracts: a precise question, versioned inputs,
+Your current agent remains the manager. Playmaker supplies the contracts,
+scheduler, isolated workspaces, lifecycle checks and evidence needed to coordinate
+the work. It can propose parallel work when the scope supports it, or run one
+bounded specialist review.
+
+Specialist contracts define a precise question, versioned inputs,
 tool permissions, criteria, evidence and a bounded execution budget. Independent
 reviewers get curated packets in fresh contexts; read-only specialists need no
 git worktree. Native host agents and CLI adapters share one result protocol.
@@ -23,6 +28,30 @@ Capability checks expose unsupported isolation or browser access before launch.
 </div>
 
 ---
+
+## Capabilities and differentiators
+
+| Capability | What Playmaker provides |
+|---|---|
+| Implementation workers | Claude Code, Codex, Gemini, Antigravity and Copilot CLI adapters; one branch/worktree per worker; file/resource collision checks and dependency scheduling. |
+| Specialist execution | Versioned contracts for spec comprehension and UI/UX QA, selected input snapshots, evidence-bound results, bounded budgets and explicit capability routing. |
+| Blueprint handoff | Draft import, separate design readiness, explicit preparation receipts, interface/dependency/gate preflight, stable acceptance IDs and source freshness checks. |
+| Delivery verification | Manager-run board/task gates; challenge verdicts bound to code and base commits; design inputs checked again after rebase/gates; local integration or GitHub PRs. |
+| Durable operation | Launch intent, serialized mutations, process/worktree reconciliation, quota pauses, escalation and explicit recovery after interruption. |
+| Completion facts | Implemented, verified, integrated and user-accepted states remain separately visible. |
+| Evaluation | Paired specialist/generalist development trials, blocked attempts separated from completed outcomes, precision/recall/correctness, latency and measured-cost coverage. |
+
+The distinguishing combination is reusable provider CLIs, explicit capability
+boundaries, source-bound design approval and review freshness in one local
+workflow. Read-only specialists avoid implementation worktrees. Native host
+execution is available when the host explicitly attests the required tools and
+isolation. Independent reviews are compared by evidence and unresolved findings;
+agreement alone does not approve a delivery.
+
+Execution guarantees have limits: CLI flags do not certify all managed memory
+or filesystem behavior, host review receipts remain attestations, and browser QA
+requires a working browser host. The [protocol](skills/specialist/references/contract.md)
+and [handoff guide](docs/blueprint-handoff.md) state those boundaries.
 
 ## Who talks to whom
 
@@ -86,9 +115,14 @@ counts remain unknown. `cancel` stops a session and `recover --unlock` reconcile
 dead owners without automatically rerunning work.
 
 The [evaluation suite](evals/README.md) compares specialist and generalist trials
-on seeded cases, with recall, false positives, correctness, human intervention,
-time and measured cost. Infrastructure tests use fake CLIs. Better model quality
-must be demonstrated with repeated real trials and separate held-out cases.
+on seeded cases, with recall, false positives, correctness, intervention,
+time and measured cost. Infrastructure tests use fake CLIs. The
+[0.10.0 validation record](docs/validation-0.10.0.md) distinguishes real browser
+checks, live text-only model trials, infrastructure failures and unmeasured
+behavior. Public development cases do not establish general specialist superiority.
+The dated pilot records 30 actual-browser assertions plus native keyboard QA,
+and 12 live spec-review trials with opaque case IDs. Both review methods matched
+all six expected outcomes per condition in that small comparison.
 
 ## Commands
 
@@ -565,13 +599,29 @@ scripts/task-watch.mjs              counts open tasks and gives the nudge
 scripts/lib/model.mjs               board defaults, collisions and the ready set, shared with the pane
 scripts/lib/report.mjs              search words, the run's page, retrospective, scorecard, to-test list
 scripts/lib/blueprint.mjs           reads a Blueprint plan and its specs
+scripts/lib/handoff.mjs             design preparation, preflight and specialist provenance
 scripts/lib/pr.mjs                  pull requests through the GitHub CLI
 scripts/lib/launch.mjs              worktree, brief and start of each worker
 scripts/lib/providers.mjs           how each CLI is started
 cli/playmaker.mjs                   the npm CLI: init and the scripts above
 tests/                              end-to-end and CLI tests
+evals/                              public cases, opt-in live runner and dated validation receipts
 tooling/make_icon.py                draws .claude-plugin/icon.png (not part of the product)
 ```
+
+## Inspirations and design references
+
+| Reference | Influence on Playmaker |
+|---|---|
+| [Elephant/Goldfish Model](https://github.com/google/elephant-goldfish-model) | Context-rich authoring paired with fresh-context comprehension reviews that expose unstated assumptions. |
+| [Google Antigravity subagents](https://antigravity.google/docs/subagents/) | Delegation by specialist method and required tools, including browser verification; useful specialization must be measured. |
+| [T3 Code architecture](https://github.com/pingdotgg/t3code/blob/main/docs/internals/01_architecture.md) | Clear ownership of execution, durable state and provider adapters; orchestration reads capabilities at the boundary. |
+| [Anthropic: Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents) | Repeated trials, environment outcomes, calibrated grading and explicit inspection of failures. |
+| [Blueprint](https://github.com/sinteselabs/Blueprint) | Task specifications, stable acceptance criteria and design-review standards, with explicit handoff into execution. |
+
+These references inform the design. The implementations, supported boundaries
+and validation evidence for Playmaker are documented in this repository. A
+specialist role is a method, a tool configuration and an evaluated result.
 
 ## License
 

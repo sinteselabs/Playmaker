@@ -30,7 +30,7 @@
     "test": "node tests/cli.mjs && node tests/specialist.mjs && node tests/blueprint.mjs",
     "test:package": "node tests/package.mjs",
     "test:pilot": "node tests/pilot.mjs",
-    "test:e2e": "node tests/board.mjs && node tests/smoke.mjs && node tests/commands.mjs && node tests/memory.mjs && node tests/integrations.mjs && node tests/prmode.mjs && node tests/orchestration.mjs && node tests/harness.mjs && node tests/handoff.mjs && node tests/pilot.mjs"
+    "test:e2e": "node tests/board.mjs && node tests/smoke.mjs && node tests/commands.mjs && node tests/memory.mjs && node tests/integrations.mjs && node tests/prmode.mjs && node tests/orchestration.mjs && node tests/harness.mjs && node tests/handoff.mjs && node tests/pilot.mjs && node tests/eval-runner.mjs"
   },
   "author": "Síntese Labs",
   "homepage": "https://github.com/sinteselabs/Playmaker#readme",

@@ -30,7 +30,19 @@ try {
   assert.deepEqual(await (await fetch(`${base}/produtos`)).json(), products.filter(p => p.aVenda));
   assert.ok((await (await fetch(base)).text()).includes('Filtros salvos'));
   assert.equal((await fetch(`${base}/missing`)).status, 404);
+  assert.equal((await fetch(`${base}/_qa`)).status,404,'QA routes are opt-in');
+  assert.equal((await fetch(`${base}/_qa/report`,{method:'POST',body:'{}'})).status,404);
 } finally { await new Promise(resolve => server.close(resolve)); }
+
+let recorded;
+const qaServer=createServer({qa:true,onReport:r=>recorded=r});qaServer.listen(0,'127.0.0.1');await once(qaServer,'listening');
+try {
+  const base=`http://127.0.0.1:${qaServer.address().port}`;
+  assert.ok((await(await fetch(`${base}/_qa`)).text()).includes('actual browser checks'));
+  assert.equal((await fetch(`${base}/_qa/report`,{method:'POST',body:JSON.stringify({passed:true})})).status,200);
+  assert.deepEqual(recorded,{passed:true});
+  assert.equal((await fetch(`${base}/_qa/report`,{method:'POST',body:'invalid'})).status,400);
+} finally {await new Promise(resolve=>qaServer.close(resolve));}
 
 function page({ storage = new Map(), brokenRead = false, brokenWrite = false, data = products, failed = false } = {}) {
   class Element {

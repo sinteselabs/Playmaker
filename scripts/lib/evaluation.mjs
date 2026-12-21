@@ -21,20 +21,24 @@ export function evaluate(suite, trials) {
     const fp = found.size - tp;
     const fn = truth.size - tp;
     const expectedStatus = truth.size ? 'fail' : 'pass';
-    const row = { caseId: c.id, condition: trial.condition, trial: trial.trial, split: c.split || 'development', tp, fp, fn, correct: trial.status === expectedStatus && !fp && !fn, versions: trial.versions };
+    const evaluated = trial.status !== 'blocked';
+    const row = { caseId: c.id, condition: trial.condition, trial: trial.trial, split: c.split || 'development', evaluated, tp: evaluated ? tp : null, fp: evaluated ? fp : null, fn: evaluated ? fn : null, correct: evaluated ? trial.status === expectedStatus && !fp && !fn : null, versions: trial.versions };
     trialRows.push(row);
     const group = `${row.split}/${trial.condition}`;
-    const g = grouped[group] ||= { trials: 0, correct: 0, tp: 0, fp: 0, fn: 0, durationMs: [], costUsd: [], interventions: [] };
-    g.trials++; g.correct += Number(row.correct); g.tp += tp; g.fp += fp; g.fn += fn;
+    const g = grouped[group] ||= { attempts: 0, blocked: 0, trials: 0, correct: 0, tp: 0, fp: 0, fn: 0, durationMs: [], costUsd: [], interventions: [] };
+    g.attempts++;
     for (const metric of ['durationMs', 'costUsd', 'interventions']) {
       if (trial[metric] != null && (!Number.isFinite(trial[metric]) || trial[metric] < 0)) throw new Error(`invalid ${metric}`);
-      if (trial[metric] != null) g[metric].push(trial[metric]);
+      if (evaluated && trial[metric] != null) g[metric].push(trial[metric]);
     }
+    if (!evaluated) { g.blocked++; continue; }
+    g.trials++; g.correct += Number(row.correct); g.tp += tp; g.fp += fp; g.fn += fn;
   }
   const mean = (v) => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-  const summary = Object.fromEntries(Object.entries(grouped).map(([key, g]) => [key, { trials: g.trials, correctness: g.correct / g.trials, recall: g.tp + g.fn ? g.tp / (g.tp + g.fn) : null, precision: g.tp + g.fp ? g.tp / (g.tp + g.fp) : null, falsePositives: g.fp, missedFindings: g.fn, meanDurationMs: mean(g.durationMs), measuredCostUsd: g.costUsd.length ? g.costUsd.reduce((a, b) => a + b, 0) : null, costCoverage: g.costUsd.length / g.trials, meanInterventions: mean(g.interventions) }]));
-  const coverage = suite.cases.map((c) => ({ caseId: c.id, specialist: trials.filter((t) => t.caseId === c.id && t.condition === 'specialist').length, generalist: trials.filter((t) => t.caseId === c.id && t.condition === 'generalist').length }));
+  const summary = Object.fromEntries(Object.entries(grouped).map(([key, g]) => [key, { attempts: g.attempts, blocked: g.blocked, trials: g.trials, correctness: g.trials ? g.correct / g.trials : null, recall: g.tp + g.fn ? g.tp / (g.tp + g.fn) : null, precision: g.tp + g.fp ? g.tp / (g.tp + g.fp) : null, falsePositives: g.fp, missedFindings: g.fn, meanDurationMs: mean(g.durationMs), measuredCostUsd: g.costUsd.length ? g.costUsd.reduce((a, b) => a + b, 0) : null, costCoverage: g.trials ? g.costUsd.length / g.trials : null, meanInterventions: mean(g.interventions) }]));
+  const coverage = suite.cases.map((c) => ({ caseId: c.id, specialist: trials.filter((t) => t.caseId === c.id && t.condition === 'specialist' && t.status !== 'blocked').length, generalist: trials.filter((t) => t.caseId === c.id && t.condition === 'generalist' && t.status !== 'blocked').length }));
   return { schemaVersion: 1, suite: suite.id, summary, coverage, trials: trialRows, warnings: [
+    ...(trials.some(t => t.status === 'blocked') ? ['Blocked/unavailable attempts are excluded from quality metrics and completed baseline coverage.'] : []),
     ...(coverage.some((c) => !c.specialist || !c.generalist) ? ['incomplete paired baseline coverage'] : []),
     ...(coverage.some((c) => c.specialist < 3 || c.generalist < 3) ? ['fewer than three trials per condition: repeat stochastic runs'] : []),
     'Finding labels require human adjudication against observed evidence; label matching does not verify the report.',
