@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 (unreleased)
+
+- Separate Blueprint draft import, design readiness and delivery status. Add explicit, source-bound preparation receipts and preflight checks before worker launch; blocked tasks consume no attempts.
+- Check owned deliverable scope, declared gate prerequisites, dependency closure and named producer/consumer interface contracts. Preserve explicit spec dependencies instead of inferring all dependencies from phases.
+- Export task-qualified specialist acceptance IDs with pinned source identities, canonical constraints and evidence requirements. Independent design views omit delivery reviews and readiness judgements.
+- Invalidate preparation after design/configuration changes; add explicit refresh and refuse acceptance-ID removal. Allow worker delivery notes while refusing design edits during integration.
+- Add a dependency-free saved-filter catalog pilot, HTTP/client-behavior checks and handoff lifecycle regressions. Visual browser QA and real repeated specialist/generalist trials remain pending; no model-quality improvement is claimed.
+
 ## 0.9.0
 
 - Add portable version 1 specialist contracts and result schemas, role methods and a dedicated `specialist` skill/CLI. Initial roles: independent spec comprehension and runtime UI/UX QA.

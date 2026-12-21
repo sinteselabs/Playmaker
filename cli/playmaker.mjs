@@ -31,7 +31,7 @@ Usage: playmaker <command> [options]
               --local     keep the copies out of git, through .git/info/exclude
               --agent     claude, codex or antigravity (default: all)
   board     the task board: validate, show, ready, start, wait, sync, integrate,
-            reject, retry, stop, set, report
+            reject, retry, stop, set, report, import, prepare, preflight, refresh, contract
   status    state of the workers of a run [run] [--json] [--overlap]
   spawn     one-batch launcher: --plan plan.json [--dry-run]
   detect    which agent CLIs are installed

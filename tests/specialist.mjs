@@ -17,6 +17,9 @@ for (const bad of [
   { ...c, model: { name: 'bad' } },
   { ...c, criteria: [null, null] },
   { ...c, artifacts: [null, null] },
+  { ...c, criteria: {}, provenance: {kind:'blueprint', taskId:'task', spec:{path:'spec.md',sha256:'a'.repeat(64)},plan:{path:'plan.md',sha256:'b'.repeat(64)},criteria:[{id:'ac-01',taskId:'task',localId:'AC-01',artifactId:'spec'}]} },
+  { ...c, artifacts: [{id:'spec',path:'spec.md',view:'design',normalization:'lf'}] },
+  { ...c, artifacts: [{id:'spec',path:'spec.md',sha256:'bad'}] },
 ]) {
   assert.doesNotThrow(() => validateContract(bad), 'invalid contract shapes return diagnostics');
   assert.ok(validateContract(bad).length);

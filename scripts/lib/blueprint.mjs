@@ -65,3 +65,64 @@ export function idFromSpec(spec) {
   if (/-r\d+$/.test(id)) id = `${id}x`;
   return id || 'task';
 }
+
+const folded = (value) => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/** Explicit design metadata. Situation describes delivery progress, never design approval. */
+export function designMetadata(text) {
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const fields = [];
+  for (const line of lines) {
+    for (const match of line.matchAll(/\*\*([^*]+):\*\*\s*(.*?)(?=\s*[·|]\s*\*\*[^*]+:\*\*|$)/g)) fields.push({ name: folded(match[1]), value: match[2].trim().replace(/^\*\*([^*]+)\*\*/, '$1') });
+  }
+  const valueOf = (names) => fields.find((f) => names.includes(f.name))?.value ?? null;
+  const readinessText = valueOf(['design readiness', 'prontidao de design', 'prontidao do design', 'prontidao do projeto', 'prontidao']);
+  const token = folded(readinessText || '').replace(/^[`"'*]+/, '').split(/[\s,;:(.]/)[0];
+  const readiness = ['ready', 'pronto', 'pronta'].includes(token) ? 'ready' : ['blocked', 'bloqueado', 'bloqueada'].includes(token) ? 'blocked' : ['unreviewed', 'nao', 'not'].includes(token) ? 'unreviewed' : 'unverified';
+  const needsText = valueOf(['needs', 'precisa', 'depende de', 'dependencias', 'requer']);
+  let needs = null;
+  if (needsText !== null) {
+    const normalized = folded(needsText).replace(/[.!]$/, '');
+    needs = /^(nothing|none|nada|nenhuma?|nenhum requisito|independent|independente)$/.test(normalized) ? [] : [...new Set(needsText.match(/\b\d{2}-\d{2}(?:-[a-z0-9-]+)?\b/gi) || [])];
+    if (!needs.length && !/^(nothing|none|nada|nenhuma?|nenhum requisito|independent|independente)$/.test(normalized)) needs = null;
+  }
+  const criteria = [];
+  const criterionHeadings = ['done when', 'pronto quando', 'acceptance criteria', 'criterios de aceitacao'];
+  const hasCriterionHeading = lines.some((line) => /^#{1,6}\s+/.test(line) && criterionHeadings.includes(folded(line.replace(/^#{1,6}\s+/, ''))));
+  let inCriteria = !hasCriterionHeading;
+  for (const line of designText(text).split('\n')) {
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    if (heading && hasCriterionHeading) { inCriteria = criterionHeadings.includes(folded(heading[1])); continue; }
+    if (!inCriteria) continue;
+    const m = line.match(/^\s*-\s+\[[ xX]\]\s+(?:\*\*)?((?:AC|CA)-\d+(?:[-.]\d+)*)(?::(?:\*\*)?|\*\*:?)\s*(.+)$/i);
+    if (m) criteria.push({ localId: m[1].toUpperCase(), text: m[2].trim() });
+  }
+  const section = (names) => {
+    let active = false;
+    const content = [];
+    for (const line of lines) {
+      const heading = line.match(/^#{1,6}\s+(.+?)\s*$/);
+      if (heading) { if (active) break; active = names.includes(folded(heading[1])); continue; }
+      if (active) content.push(line);
+    }
+    return content.join('\n').trim();
+  };
+  return { readiness, readinessText, needs, needsText, criteria,
+    context: section(['context for implementation', 'contexto para implementacao']),
+    evidence: section(['tests', 'testes']),
+    scope: section(['where in the code', 'onde no codigo']),
+  };
+}
+
+/** Delivery notes may evolve without silently changing the design being implemented. */
+export function designText(text) {
+  const delivery = new Set(['result of the delivery', 'resultado da entrega', 'how to test', 'como testar', 'review', 'revisao']);
+  const result = [];
+  let skip = false;
+  for (const line of String(text).replace(/\r\n/g, '\n').split('\n')) {
+    const heading = line.match(/^##\s+(.+?)\s*$/);
+    if (heading) skip = delivery.has(folded(heading[1]));
+    if (!skip) result.push(line);
+  }
+  return result.join('\n').trim();
+}

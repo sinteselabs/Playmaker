@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ADAPTERS, ROLES, digest, routeContract, specialistPrompt, synthesize, validateContract, validateResult } from './lib/specialists.mjs';
 import { acquireLock, unlockAbandoned } from './lib/lock.mjs';
 import { ensureExcluded } from './lib/launch.mjs';
+import { reviewPacketText } from './lib/handoff.mjs';
 import { detectDenied, detectQuota } from './lib/outcome.mjs';
 import { git, isWin, killTree, pidAlive, quoteWin, readJson, repoRoot, runCommand, which, writeJsonAtomic } from './lib/util.mjs';
 
@@ -70,15 +71,20 @@ function prepare(c) {
         bytes = fs.readFileSync(real);
       }
       if (bytes.length > 2 * 1024 * 1024) throw new Error('artifact exceeds 2 MiB');
+      if (a.normalization === 'lf') bytes = Buffer.from(bytes.toString('utf8').replace(/\r\n/g, '\n'));
+      const sourceSha256 = digest(bytes);
+      if (a.sourceSha256 && a.sourceSha256 !== sourceSha256) throw new Error(`source identity changed: ${a.id}`);
+      if (a.view === 'design') bytes = Buffer.from(reviewPacketText(bytes.toString('utf8')));
+      if (a.sha256 && a.sha256 !== digest(bytes)) throw new Error(`pinned artifact identity changed: ${a.id}`);
       const name = `${a.id}${path.extname(a.path).replace(/[^.a-z0-9]/gi, '').slice(0, 12)}`;
       fs.writeFileSync(path.join(workspace, 'inputs', name), bytes);
-      return { id: a.id, file: `inputs/${name}`, sha256: digest(bytes), revision: a.revision || null };
+      return { id: a.id, file: `inputs/${name}`, sha256: digest(bytes), sourceSha256, normalization: a.normalization || null, view: a.view || null, revision: a.revision || null };
     });
     const selected = route.candidates.find((a) => a.adapter === route.selected);
     const inv = { schemaVersion: 1, id: c.id, contract: c, contractDigest: digest(c), artifacts, workspace, adapter: route.selected, routing: selected, methodVersion: ROLES[c.role].version, promptVersion: 1, createdAt: new Date().toISOString() };
     if (selected.kind === 'handoff') inv.deadlineAt = new Date(Date.now() + c.budget.timeoutSec * 1000).toISOString();
     fs.writeFileSync(path.join(workspace, 'packet.md'), specialistPrompt(inv));
-    writeJsonAtomic(path.join(workspace, 'packet.json'), { schemaVersion: 1, id: inv.id, contractDigest: inv.contractDigest, criteria: c.criteria, artifacts: inv.artifacts });
+    writeJsonAtomic(path.join(workspace, 'packet.json'), { schemaVersion: 1, id: inv.id, contractDigest: inv.contractDigest, criteria: c.criteria, artifacts: inv.artifacts, provenance: c.provenance || null });
     inv.manifestDigest = digest(fs.readFileSync(path.join(workspace, 'packet.json')));
     inv.packetDigest = digest(fs.readFileSync(path.join(workspace, 'packet.md')));
     writeJsonAtomic(inputFile(dir), inv);

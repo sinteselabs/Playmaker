@@ -251,11 +251,15 @@ A project that went through [Blueprint](https://github.com/sinteselabs/Blueprint
 already has its tasks: a plan by phase, and one spec per task that says what it
 does, what it does not, and when it is done. `/sintese-playmaker:plan
 docs/plan.md` turns that into a board. `board import` drafts it (one task per
-spec, the spec as the worker's brief, each phase after the one before), and the
-manager completes what a plan cannot say: the code each task edits, the
-provider, the gates, and which tasks of the next phase do not need all of the
-previous one, which is where the parallelism comes from. Each worker fills in
-its spec's delivery sections, so the plan stays the project's record.
+spec and the spec as the worker's brief). Explicit spec dependencies replace
+phase barriers; phases are fallback only. The manager reviews code ownership,
+resources, gates and interface contracts, then records an explicit source-bound
+approval with `board prepare`. Importing a draft never approves execution.
+`board preflight` blocks stale approvals and unresolved design readiness before
+workers start. Each worker fills in its spec's delivery sections while preserving
+the reviewed design. See [Blueprint handoff](docs/blueprint-handoff.md), the
+[preparation schema](schemas/blueprint-preparation.v1.json) and the runnable
+[saved-filter catalog pilot](examples/blueprint-pilot/README.md).
 
 It reads the plan in whatever language Blueprint wrote it: a task is a numbered
 line that names its spec in backticks.
@@ -376,6 +380,10 @@ board page                     the run's page for Lore, as JSON
 board retro [--json]           what happened in the run, per task
 board scorecard [--json]       how each provider has done in this repository
 board import <plan.md> [--write] [--provider id]   a draft board from a Blueprint plan
+board prepare <task|all> --file <manifest> [--dry-run]   record explicit design approval
+board preflight [task|all] [--json]               verify readiness and source freshness
+board refresh <task|all> [--dry-run]              recapture changed design; invalidate approval
+board contract <task> --id <invocation> [--out <file>]   export pinned specialist inputs
 board howto <task> --file F    how to test a task (integrate takes it from the report)
 board totest [--json]          everything at To test, with how to test each
 doctor [--gates] [--smoke [ids]] [--json]

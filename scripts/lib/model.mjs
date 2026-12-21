@@ -56,6 +56,10 @@ export function computeReady(b, now = Date.now()) {
   const blocked = [];
   for (const t of b.tasks) {
     if (!['not_started', 'rework'].includes(t.status)) continue;
+    if ((t.blueprint || (b.source?.plan && t.spec)) && (!t.preparation || t.preparation.state !== 'ready' || t.preflight?.ok === false)) {
+      blocked.push({ id: t.id, why: `design preparation required${t.preflight?.issues?.length ? `: ${t.preflight.issues[0].message}` : ''}` });
+      continue;
+    }
     if (t.blockedOnUser) {
       blocked.push({ id: t.id, why: 'waiting for something only the user can do' });
       continue;
