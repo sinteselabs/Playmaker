@@ -18,6 +18,7 @@ try {
   fs.mkdirSync(extracted);
   execFileSync('tar', ['-xzf', path.join(tmp, metadata.filename), '-C', extracted]);
   const installed = path.join(extracted, 'package');
+  for (const shipped of ['scripts/lib/handoff.mjs', 'schemas/blueprint-preparation.v1.json', 'docs/blueprint-handoff.md', 'examples/blueprint-pilot/server.mjs', 'examples/blueprint-pilot/catalog.html', 'examples/blueprint-pilot/products.json', 'examples/blueprint-pilot/browser-check.html', 'evals/run-spec.mjs']) assert.ok(fs.existsSync(path.join(installed, shipped)), `missing ${shipped}`);
   const consumer = path.join(tmp, 'consumer');
   fs.mkdirSync(consumer);
   const cli = (...args) => spawnSync(process.execPath, [path.join(installed, 'cli', 'playmaker.mjs'), ...args], { cwd: consumer, encoding: 'utf8' });

@@ -4,6 +4,8 @@ This protocol is independent of the execution adapter. Blueprint may produce a J
 
 ## Invocation
 
+Blueprint tasks can export this contract with `board contract <task> --id <invocation> --out <file>`. Optional `provenance` maps each qualified criterion ID to its task, local acceptance ID and full source hash. Artifacts may pin `sha256` (packet payload), `sourceSha256` (complete source), `normalization: "lf"` and `view: "design"`. A design view removes delivery reviews and readiness judgements before snapshotting; both identities are checked. Source constraints and evidence requirements remain in the packet. Export does not approve execution; see [Blueprint preparation](https://github.com/sinteselabs/Playmaker/blob/main/docs/blueprint-handoff.md).
+
 ```json
 {
   "schemaVersion": 1,

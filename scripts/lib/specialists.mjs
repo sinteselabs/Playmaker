@@ -60,6 +60,9 @@ export function validateContract(c) {
   for (const a of Array.isArray(c.artifacts) ? c.artifacts : []) {
     if (!id(a?.id) || !text(a?.path) || /(^|[\\/])\.\.([\\/]|$)/.test(a.path) || /^(?:[\\/]|[a-z]:)/i.test(a.path)) errors.push('artifact needs id and a repository-relative path without traversal');
     if (a?.revision !== undefined && (!text(a.revision) || a.revision.startsWith('-'))) errors.push('artifact revision must name a git revision');
+    for (const field of ['sha256', 'sourceSha256']) if (a?.[field] !== undefined && !/^[a-f0-9]{64}$/.test(a[field])) errors.push(`artifact ${field} must be a SHA-256 identity`);
+    if (a?.normalization !== undefined && a.normalization !== 'lf') errors.push('artifact normalization must be lf');
+    if (a?.view !== undefined && (a.view !== 'design' || a.normalization !== 'lf' || !a.sourceSha256 || !a.sha256)) errors.push('a design view needs lf normalization and both source/payload identities');
     if (artifacts.has(a?.id)) errors.push(`duplicate artifact ${a?.id}`);
     artifacts.add(a?.id);
   }
@@ -78,6 +81,18 @@ export function validateContract(c) {
       if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname) || u.username || u.password) errors.push('runtime URL must be a local HTTP endpoint');
     } catch { errors.push('runtime.url is invalid'); }
     if (!Number.isFinite(r.readyTimeoutSec) || r.readyTimeoutSec < 1 || r.readyTimeoutSec > 120) errors.push('runtime.readyTimeoutSec must be 1-120');
+  }
+  if (c.provenance !== undefined) {
+    const p = c.provenance;
+    if (!p || p.kind !== 'blueprint' || !text(p.taskId) || !p.spec?.path || !/^[a-f0-9]{64}$/.test(p.spec?.sha256 || '') || !p.plan?.path || !/^[a-f0-9]{64}$/.test(p.plan?.sha256 || '') || !Array.isArray(p.criteria)) errors.push('invalid Blueprint provenance');
+    else {
+      const ids = new Set();
+      for (const ref of p.criteria) {
+        if (!ref || ids.has(ref.id) || ref.taskId !== p.taskId || !text(ref.localId) || !Array.isArray(c.criteria) || !c.criteria.some((x) => x?.id === ref.id) || !Array.isArray(c.artifacts) || !c.artifacts.some((a) => a?.id === ref.artifactId && a.sourceSha256 === p.spec?.sha256)) errors.push('criterion provenance does not match its task, source and qualified ID');
+        ids.add(ref?.id);
+      }
+      if (ids.size !== c.criteria?.length) errors.push('every criterion needs Blueprint provenance');
+    }
   }
   return errors;
 }
@@ -108,6 +123,7 @@ export function specialistPrompt(invocation) {
     '', 'Question:', c.question, '', 'Criteria:', ...c.criteria.map((x) => `${x.id}: ${x.text}`),
     '', 'Artifacts (in inputs/):', ...artifacts.map((a) => `${a.id}: ${a.file} sha256:${a.sha256}`),
     ...(c.runtime ? [`Runtime URL: ${c.runtime.url}. Use only the isolated data created by the runtime command. Runtime must be ready before a host starts QA.`] : []),
+    ...(c.provenance ? ['Blueprint source identities and qualified acceptance IDs:', JSON.stringify(c.provenance, null, 2), 'Source constraints and required evidence are part of the task. Prior verdicts or the fact of import do not establish correctness.'] : []),
     '', 'Return exactly this result shape with real values. Every criterion and artifact must appear once. Evidence must identify a supplied artifact or runtime observation. A pass requires all criteria met with evidence, no unknowns and no consequential findings.',
     JSON.stringify({ schemaVersion: 1, invocationId, contractDigest, status: 'pass | fail | blocked', artifacts: artifacts.map(({ id, sha256 }) => ({ id, sha256 })), criteria: c.criteria.map(({ id }) => ({ id, status: 'met | unmet | unknown', evidence: ['artifact:line or reproducible runtime observation'] })), findings: [{ criterionId: c.criteria[0].id, severity: 'critical | high | medium | low | info', artifactId: artifacts[0].id, observation: 'what was actually seen', evidence: 'quote/location or reproduction steps, expected vs actual', inference: 'what it implies, distinguished from observation', unknowns: [] }], unknowns: [], measurements: { costUsd: null, tokens: null }, ...(c.runtime ? { runtimeEvidence: { url: c.runtime.url, journeys: c.criteria.map(({ id }) => ({ criterionId: id, steps: ['reproduction steps'], expected: 'criterion expectation', actual: 'observed behavior', viewport: 'width x height', persistenceChecked: false })), visuals: [{ path: 'relative image path in host evidence directory', sha256: 'actual image digest' }] } } : {}) }, null, 2),
     'Use findings:[] when no findings. Never copy the example finding as a real one.',

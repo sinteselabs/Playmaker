@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "suite": "spec-comprehension-development-v1",
+  "summary": {
+    "development/generalist": {
+      "attempts": 6,
+      "blocked": 0,
+      "trials": 6,
+      "correctness": 1,
+      "recall": 1,
+      "precision": 1,
+      "falsePositives": 0,
+      "missedFindings": 0,
+      "meanDurationMs": 13968.5,
+      "measuredCostUsd": null,
+      "costCoverage": 0,
+      "meanInterventions": 0
+    },
+    "development/specialist": {
+      "attempts": 6,
+      "blocked": 0,
+      "trials": 6,
+      "correctness": 1,
+      "recall": 1,
+      "precision": 1,
+      "falsePositives": 0,
+      "missedFindings": 0,
+      "meanDurationMs": 14059,
+      "measuredCostUsd": null,
+      "costCoverage": 0,
+      "meanInterventions": 0
+    }
+  },
+  "coverage": [
+    {
+      "caseId": "ambiguous-spec",
+      "specialist": 3,
+      "generalist": 3
+    },
+    {
+      "caseId": "clear-spec",
+      "specialist": 3,
+      "generalist": 3
+    }
+  ],
+  "trials": [
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/4333c5fabbedbe36435dd689576db4338c6881fb4855b74bb5f562c10f5d06d5",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/5d248466d60ccb8147f22db254772a0a7d2dad54c0c65caaaeb4104e5bb003be",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/8916fdea2786bd4ab1e8d213aad972483503426cfc5fa2e622b1bd6a1b008864",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/197ffed406bae477706652b2892b11cc7fa328b29850a5ca273d4dfcb231043a",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 2,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/c8b99b6f1dfb05d19d19aa0d247419451cfa09c015f0d1439c88df4dc54f4dc4",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 2,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/f9d88bb54fb78ea972d7d68d672a46fe7417afcf9949b867976c3295e5832b68",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 2,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/231514a0bc7ef68aecf39e6f150c7799dbabe0122c38504a08c9f312c4dbab8e",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 2,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/b26ed7033219f80564271c96c8610ad390583d4be290d15b87249edcd2a15756",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 3,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/60100596ed0f1a17e37d0479a59b4565b87c763243233ed373ac83a3649d7089",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 3,
+      "split": "development",
+      "evaluated": true,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/8eca9098e67c071483e2a78faca0057a312cd6b506f49693842a7be7951a78e1",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 3,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-inline-v1/789f5e80ec3b78ce3ab73331b59f7ddfe6ca75e99f298e47f4809f8542bfa0a0",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    },
+    {
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 3,
+      "split": "development",
+      "evaluated": true,
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "correct": true,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-inline-v1/451aa9da7e609ad16e6b8827b1ed265f4b078e27b1ab219bd5e1fe207b28594e",
+        "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+      }
+    }
+  ],
+  "warnings": [
+    "Finding labels require human adjudication against observed evidence; label matching does not verify the report.",
+    "Public seeded cases are development cases. Keep private held-out cases separate and do not tune against them."
+  ]
+}

@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A branch push and its PR synchronize event validate the same changes.
+concurrency:
+  group: checks-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   cli:
     name: cli on ${{ matrix.os }}, node ${{ matrix.node }}
@@ -14,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Standard Intel runners retain macOS 26 coverage during ARM capacity shortages.
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
         node: ["22", "24"]
     steps:
       - uses: actions/checkout@v5
@@ -30,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

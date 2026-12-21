@@ -17,6 +17,9 @@ for (const bad of [
   { ...c, model: { name: 'bad' } },
   { ...c, criteria: [null, null] },
   { ...c, artifacts: [null, null] },
+  { ...c, criteria: {}, provenance: {kind:'blueprint', taskId:'task', spec:{path:'spec.md',sha256:'a'.repeat(64)},plan:{path:'plan.md',sha256:'b'.repeat(64)},criteria:[{id:'ac-01',taskId:'task',localId:'AC-01',artifactId:'spec'}]} },
+  { ...c, artifacts: [{id:'spec',path:'spec.md',view:'design',normalization:'lf'}] },
+  { ...c, artifacts: [{id:'spec',path:'spec.md',sha256:'bad'}] },
 ]) {
   assert.doesNotThrow(() => validateContract(bad), 'invalid contract shapes return diagnostics');
   assert.ok(validateContract(bad).length);
@@ -67,4 +70,12 @@ assert.equal(report.summary['development/specialist'].measuredCostUsd, null, 'un
 assert.ok(report.warnings.some((s) => /baseline coverage/.test(s)));
 assert.throws(() => evaluate(suite, [...trials, trials[0]]), /duplicate/);
 assert.throws(() => evaluate(suite, [{ ...trials[0], findings: ['invented'] }]), /criterion/);
+const blockedReport=evaluate(suite,[{...trials[0],status:'blocked',findings:[]}]);
+assert.equal(blockedReport.summary['development/specialist'].attempts,1);
+assert.equal(blockedReport.summary['development/specialist'].trials,0);
+assert.equal(blockedReport.summary['development/specialist'].correctness,null);
+assert.equal(blockedReport.summary['development/specialist'].missedFindings,0);
+assert.equal(blockedReport.coverage[0].specialist,0);
+assert.equal(blockedReport.trials[0].evaluated,false);
+assert.equal(evaluate(suite,[...trials,{...trials[0],trial:2,status:'blocked',findings:[]}]).summary['development/specialist'].recall,1);
 console.log('specialist contracts, routing, evidence and eval scoring: ok');

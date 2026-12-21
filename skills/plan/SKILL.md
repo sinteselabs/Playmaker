@@ -120,9 +120,9 @@ The board's task order is the execution order when two tasks collide: the earlie
 
 A project that went through Blueprint already has its tasks: a plan (`docs/plan.md`, or wherever `.blueprint/state.md` says the documents are) lists them by phase, each with a spec in `specs/` that says what it does, what it does not, and when it is done. That spec is the brief.
 
-1. `node "${CLAUDE_PLUGIN_ROOT}/scripts/board.mjs" import <plan.md>` prints a draft board: one task per spec, the spec as its brief plus a note asking the worker to fill in the spec's delivery sections, each phase depending on the one before, and the spec file in `owns`. Nothing is written yet.
-2. Complete it, because the plan cannot say these: the code each task edits (read the spec's "where in the code" part and the code roadmap, and put files or folders in `owns`), the provider per task, the gates, and the shared files. Drop tasks whose `situation` says they are finished. Loosen the phase dependencies where tasks of the next phase do not need all of the previous one: that is where the parallelism comes from.
-3. Make the offer as in section 3, then write it with `board import <plan.md> --write` and your changes, or write the completed JSON yourself, and validate.
+1. `node "${CLAUDE_PLUGIN_ROOT}/scripts/board.mjs" import <plan.md>` prints a draft board with pinned spec/plan identities. Explicit `Needs` references determine dependencies; phase barriers are fallback only. Nothing is written yet, and importing never approves execution.
+2. Review actual code ownership, shared files, provider, gates, resources, dependency closure, gate prerequisites and producer/consumer interfaces. Spec-only ownership is incomplete. Keep design readiness separate from delivery situation; blocked/unreviewed designs need resolution before execution. Use `board contract <task> --id <invocation> --out <file>` for an independent review packet.
+3. Write the draft with `board import <plan.md> --write`, then submit a source-bound review receipt with `board prepare <task|all> --file <manifest>`. Run `board preflight --json`. Follow [the handoff protocol](https://github.com/sinteselabs/Playmaker/blob/main/docs/blueprint-handoff.md) and its manifest schema. Structural validation alone does not establish readiness. Preserve manager additions in `task.instructions`; after design changes, refresh and review again.
 
 ## 5. Hand over
 

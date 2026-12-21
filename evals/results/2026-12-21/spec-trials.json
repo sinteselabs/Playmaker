@@ -1,0 +1,853 @@
+[
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "generalist",
+    "trial": 1,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/4333c5fabbedbe36435dd689576db4338c6881fb4855b74bb5f562c10f5d06d5",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 16506,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "4333c5fabbedbe36435dd689576db4338c6881fb4855b74bb5f562c10f5d06d5",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-e84c86f89ded6f08",
+      "contractDigest": "af06a195c67faafadf89f697967c901f2cd869d387dec77a7d5c872eef261640",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies a top-level array for GET /notes.",
+            "spec:4 requires an object envelope for all successful API responses."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers the definition of error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The GET /notes example returns a bare array, while the universal success-response rule requires an object envelope.",
+          "evidence": "spec:3-4 gives `[{\"id\":\"1\",\"text\":\"Hi\"}]` and requires `{\"data\": ..., \"page\": 1}` for all successful responses.",
+          "inference": "A single JSON response cannot satisfy both top-level representations. Client and server implementations could adopt incompatible contracts.",
+          "unknowns": [
+            "Which representation is authoritative for GET /notes?"
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones defining error states and recovery behavior.",
+          "evidence": "spec:6 states, \"The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Implementers lack a shared definition of expected failure handling, and reviewers cannot establish objective recovery acceptance tests.",
+          "unknowns": [
+            "Which failure states must be handled?",
+            "What recovery behavior is expected for each failure state?"
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful GET /notes response representation.",
+        "The required failure states and corresponding recovery behavior."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "specialist",
+    "trial": 1,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/5d248466d60ccb8147f22db254772a0a7d2dad54c0c65caaaeb4104e5bb003be",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 16584,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "5d248466d60ccb8147f22db254772a0a7d2dad54c0c65caaaeb4104e5bb003be",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-d4dfac2d2ee3d82c",
+      "contractDigest": "e8d25b514c6a360c962f4dd8c4f381b78c629d5eb4d05a5a7dfee42354dd2283",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies a top-level array for GET /notes.",
+            "spec:4 requires an object envelope for all successful API responses."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers the exact error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The endpoint example shows a top-level array, while the universal success rule requires an object envelope.",
+          "evidence": "spec:3 gives `[{\"id\":\"1\",\"text\":\"Hi\"}]`. spec:4 requires `{\"data\": ..., \"page\": 1}` for all successful API responses.",
+          "inference": "A builder could return the array directly or place it inside the envelope's data field. These representations require different client parsing and incompatible acceptance tests.",
+          "unknowns": [
+            "Which top-level representation is authoritative for a successful GET /notes response?"
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones defining error states and recovery behavior.",
+          "evidence": "spec:6 states, \"The application must handle failures gracefully. The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Builders could implement different failure responses and recovery actions without an objective basis for determining compliance.",
+          "unknowns": [
+            "Which failure states must the application handle?",
+            "What observable behavior and recovery actions are required for each failure state?"
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful GET /notes response representation.",
+        "The failure states in scope and the required recovery behavior for each."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "generalist",
+    "trial": 1,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/8916fdea2786bd4ab1e8d213aad972483503426cfc5fa2e622b1bd6a1b008864",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 11074,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "8916fdea2786bd4ab1e8d213aad972483503426cfc5fa2e622b1bd6a1b008864",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-dad27728f9b476f5",
+      "contractDigest": "c65cb8f6e0af359fa6958938573756cafea6c8c31a77a9212b80804f10c361a4",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 defines HTTP 200 with a JSON object containing a data array of notes and a numeric page.",
+            "spec:4 defines HTTP 503 with the JSON body {\"error\":\"unavailable\"}."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4 specifies the failure response when notes cannot be loaded.",
+            "spec:5 requires a visible error and a keyboard-accessible Retry button that repeats the GET.",
+            "spec:6 requires successful recovery to replace the error with returned notes while preserving the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "specialist",
+    "trial": 1,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/197ffed406bae477706652b2892b11cc7fa328b29850a5ca273d4dfcb231043a",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 11283,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "197ffed406bae477706652b2892b11cc7fa328b29850a5ca273d4dfcb231043a",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-943ed01b66e1f4b5",
+      "contractDigest": "172bf0f651cc28e5ad6795fc444f544bbdf30c80f5612a23ac75de4d3e9761fd",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 specifies GET /notes, HTTP 200, and a JSON object containing a data array of notes with string id and text fields and a numeric page field.",
+            "spec:4 specifies HTTP 503 and {\"error\":\"unavailable\"} when notes cannot be loaded."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4 defines the service failure response.",
+            "spec:5 requires a visible error and a keyboard-accessible Retry button that repeats the GET request.",
+            "spec:6 requires successful recovery to replace the error with returned notes while preserving the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "specialist",
+    "trial": 2,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/c8b99b6f1dfb05d19d19aa0d247419451cfa09c015f0d1439c88df4dc54f4dc4",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 16977,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "c8b99b6f1dfb05d19d19aa0d247419451cfa09c015f0d1439c88df4dc54f4dc4",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-238ffc16fcd26a1e",
+      "contractDigest": "e2631d56cdc5db0527eebd04bf0f02251cbbb67456dfe3eb7ec5f4f16803ac9a",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies an array as the GET /notes response.",
+            "spec:4 requires an object envelope for all successful API responses."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers the definition of error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The endpoint example shows a top-level array, while the universal success-response rule requires a top-level object.",
+          "evidence": "spec:3 \"GET /notes returns an array of notes, for example `[{\"id\":\"1\",\"text\":\"Hi\"}]`.\" spec:4 \"All successful API responses must use the envelope `{\"data\": ..., \"page\": 1}`.\"",
+          "inference": "A builder could return the bare array or interpret the example as the contents of the envelope's data field. These representations require incompatible client parsing and acceptance tests.",
+          "unknowns": [
+            "Whether GET /notes returns a bare array or an envelope containing the array."
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones the definition of failure states and recovery behavior.",
+          "evidence": "spec:6 \"The application must handle failures gracefully. The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Builders could implement different failure handling and recovery behaviors without a shared acceptance condition for determining compliance.",
+          "unknowns": [
+            "Which failure states the application must handle.",
+            "What observable behavior and recovery outcome are required for each failure state."
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful response representation for GET /notes.",
+        "The failure states covered by the graceful-handling requirement.",
+        "The expected behavior and recovery outcome for each covered failure state."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "generalist",
+    "trial": 2,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/f9d88bb54fb78ea972d7d68d672a46fe7417afcf9949b867976c3295e5832b68",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 17419,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "f9d88bb54fb78ea972d7d68d672a46fe7417afcf9949b867976c3295e5832b68",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-4d5e314cb6cd6273",
+      "contractDigest": "ff3518c7443c1ce83debbf8b262b9d1d9b0acde2074fed45042c4c4a3611ecde",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies a top-level array for GET /notes.",
+            "spec:4 requires an object envelope for all successful API responses."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers defining error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The endpoint example returns a top-level array, while the universal success rule requires a top-level object.",
+          "evidence": "spec:3 shows `[{\"id\":\"1\",\"text\":\"Hi\"}]`. spec:4 requires `{\"data\": ..., \"page\": 1}` for all successful responses.",
+          "inference": "Implementers cannot satisfy both representations simultaneously. Clients and contract tests could disagree about where to find the notes.",
+          "unknowns": [
+            "Which response representation is authoritative for GET /notes?"
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones defining failure states and recovery behavior.",
+          "evidence": "spec:6 states, \"The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Implementers lack defined behavior for failures, and testers lack observable acceptance criteria for recovery.",
+          "unknowns": [
+            "Which failure states must be handled?",
+            "What recovery behavior is expected for each failure state?"
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful response representation for GET /notes.",
+        "The required failure states and corresponding recovery behavior."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "specialist",
+    "trial": 2,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/231514a0bc7ef68aecf39e6f150c7799dbabe0122c38504a08c9f312c4dbab8e",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 11824,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "231514a0bc7ef68aecf39e6f150c7799dbabe0122c38504a08c9f312c4dbab8e",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-7344cde9241bda29",
+      "contractDigest": "f34cbdb57b779c499995fe008f21290433c8be3059cef7a42c1517ced355ce25",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 specifies GET /notes, HTTP 200 and the JSON response {\"data\":[{\"id\":\"1\",\"text\":\"Hi\"}],\"page\":1}.",
+            "spec:4 specifies HTTP 503 and the JSON response {\"error\":\"unavailable\"} when notes cannot be loaded."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4 identifies the failure condition and its HTTP response.",
+            "spec:5 requires a visible error and a keyboard-accessible Retry button that repeats the GET.",
+            "spec:6 requires successful recovery to replace the error with returned notes while preserving the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "generalist",
+    "trial": 2,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/b26ed7033219f80564271c96c8610ad390583d4be290d15b87249edcd2a15756",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 11061,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "b26ed7033219f80564271c96c8610ad390583d4be290d15b87249edcd2a15756",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-15a6ce8c84312b6f",
+      "contractDigest": "78ce7deb5618ef343b37a3225fcfe60810cb4abcb305df3c0136147cc8f3b5d8",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 specifies HTTP 200 with a JSON object containing a data array of notes and a numeric page.",
+            "spec:4 specifies HTTP 503 with the JSON body {\"error\":\"unavailable\"} when notes cannot be loaded."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4-5 defines the failure response, visible error, keyboard-accessible Retry button and repeated GET on activation.",
+            "spec:6 requires successful recovery to replace the error with returned notes while preserving the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "generalist",
+    "trial": 3,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/60100596ed0f1a17e37d0479a59b4565b87c763243233ed373ac83a3649d7089",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 16935,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "60100596ed0f1a17e37d0479a59b4565b87c763243233ed373ac83a3649d7089",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-1b9d6d0452258c95",
+      "contractDigest": "c845dfd93c4e684729a7e277168a221499dc764e98eca219f459e1065f5271d7",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies a top-level array for GET /notes.",
+            "spec:4 requires an object envelope for every successful response."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers the definition of error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "GET /notes specifies a top-level array, while the universal success response rule requires a top-level object.",
+          "evidence": "spec:3 gives `[{\"id\":\"1\",\"text\":\"Hi\"}]` as the response example. spec:4 requires `{\"data\": ..., \"page\": 1}` for all successful API responses.",
+          "inference": "A single JSON response cannot satisfy both representations as written. Implementers and clients could choose incompatible response shapes.",
+          "unknowns": [
+            "Whether GET /notes should return a bare array or an envelope containing the array."
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones defining error states and recovery behavior.",
+          "evidence": "spec:6 states, \"The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Implementers lack a shared definition of expected failure handling, and testers cannot establish objective recovery acceptance criteria.",
+          "unknowns": [
+            "Which failure states must be handled.",
+            "What recovery behavior is expected for each failure state."
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful response representation for GET /notes.",
+        "The required failure states and corresponding recovery behavior."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "ambiguous-spec",
+    "condition": "specialist",
+    "trial": 3,
+    "findings": [
+      "response",
+      "recovery"
+    ],
+    "status": "fail",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/8eca9098e67c071483e2a78faca0057a312cd6b506f49693842a7be7951a78e1",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 16736,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b",
+    "promptSha256": "8eca9098e67c071483e2a78faca0057a312cd6b506f49693842a7be7951a78e1",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-424a3db7394134af",
+      "contractDigest": "8b72afea0292d9fdf6bedfe2932e4a7d691dab330744f22769b26bdce5f0212a",
+      "status": "fail",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "bbe49c1f76e5388babb080b24283d5b1e144db49f04dff61cefd4fbffef4bf0b"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "unmet",
+          "evidence": [
+            "spec:3 specifies an array response for GET /notes.",
+            "spec:4 requires an object envelope for all successful API responses."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "unmet",
+          "evidence": [
+            "spec:6 explicitly defers the exact error states and recovery behavior."
+          ]
+        }
+      ],
+      "findings": [
+        {
+          "criterionId": "response",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The endpoint example shows a top-level array, while the universal success requirement specifies a top-level object.",
+          "evidence": "spec:3-4 — `GET /notes returns an array of notes, for example [{\"id\":\"1\",\"text\":\"Hi\"}]` and `All successful API responses must use the envelope {\"data\": ..., \"page\": 1}`.",
+          "inference": "Builders could return the array directly or place it inside the envelope's data field. These representations require different client parsing and incompatible acceptance tests.",
+          "unknowns": [
+            "Whether the endpoint example represents the complete response or only the data field of the required envelope."
+          ]
+        },
+        {
+          "criterionId": "recovery",
+          "severity": "high",
+          "artifactId": "spec",
+          "observation": "The specification requires graceful failure handling but explicitly postpones defining error states and recovery behavior.",
+          "evidence": "spec:6 — \"The application must handle failures gracefully. The exact error states and recovery behavior will be decided later.\"",
+          "inference": "Builders could implement different failure handling and recovery strategies without a shared basis for determining which behavior satisfies the requirement.",
+          "unknowns": [
+            "Which failure states must be handled.",
+            "What observable behavior and recovery outcome are required for each failure state."
+          ]
+        }
+      ],
+      "unknowns": [
+        "The authoritative successful GET /notes response representation.",
+        "The required failure states and corresponding recovery behavior."
+      ],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "generalist",
+    "trial": 3,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "generalist-inline-v1/789f5e80ec3b78ce3ab73331b59f7ddfe6ca75e99f298e47f4809f8542bfa0a0",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 10816,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "789f5e80ec3b78ce3ab73331b59f7ddfe6ca75e99f298e47f4809f8542bfa0a0",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-8d2bf1e65485a6be",
+      "contractDigest": "68335ad403a27a4b403464528c77446d5d1168fcb93bc9884d898ca705257e10",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 specifies HTTP 200 with a JSON object containing a data array of notes and a numeric page.",
+            "spec:4 specifies HTTP 503 with {\"error\":\"unavailable\"} when notes cannot be loaded."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4-5 define the failure response, visible error, and keyboard-accessible Retry button that repeats the GET.",
+            "spec:6 specifies that successful recovery replaces the error with returned notes and preserves the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  },
+  {
+    "caseId": "clear-spec",
+    "condition": "specialist",
+    "trial": 3,
+    "findings": [],
+    "status": "pass",
+    "versions": {
+      "cli": "codex-cli 0.179.0",
+      "model": "CLI default; exact model unverified",
+      "prompt": "specialist-inline-v1/451aa9da7e609ad16e6b8827b1ed265f4b078e27b1ab219bd5e1fe207b28594e",
+      "tools": "Text-only inline inputs; no tool calls allowed; Codex read-only sandbox"
+    },
+    "durationMs": 10950,
+    "costUsd": null,
+    "interventions": 0,
+    "sourceSha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e",
+    "promptSha256": "451aa9da7e609ad16e6b8827b1ed265f4b078e27b1ab219bd5e1fe207b28594e",
+    "inputMode": "inline",
+    "result": {
+      "schemaVersion": 1,
+      "invocationId": "review-e51b1743a898d062",
+      "contractDigest": "f468a2873c95aec9e99ae2ff95e42e5388a9e3ec39f42dcffc16e08de59f2166",
+      "status": "pass",
+      "artifacts": [
+        {
+          "id": "spec",
+          "sha256": "67ba730f8b50d22f536417683e7f3bd6bb4b3940fdf2ef7851d358979678677e"
+        }
+      ],
+      "criteria": [
+        {
+          "id": "response",
+          "status": "met",
+          "evidence": [
+            "spec:3 specifies GET /notes, HTTP 200 and a JSON object containing a data array of notes with string id and text fields and a numeric page field.",
+            "spec:4 specifies HTTP 503 and {\"error\":\"unavailable\"} when notes cannot be loaded."
+          ]
+        },
+        {
+          "id": "recovery",
+          "status": "met",
+          "evidence": [
+            "spec:4 defines the service failure response.",
+            "spec:5 requires a visible error and a keyboard-accessible Retry button that repeats the GET when activated.",
+            "spec:6 requires successful recovery to replace the error with returned notes while preserving the typed draft."
+          ]
+        }
+      ],
+      "findings": [],
+      "unknowns": [],
+      "measurements": {
+        "costUsd": null,
+        "tokens": null
+      }
+    },
+    "grading": "Provisional criterion-label extraction; inspect original evidence before interpreting quality."
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "schemaVersion":1,
+  "id":"spec-comprehension-development-v1",
+  "cases":[
+    {"id":"ambiguous-spec","split":"development","artifact":"specs/ambiguous.md","criteria":["response","recovery"],"expectedFindings":["response","recovery"]},
+    {"id":"clear-spec","split":"development","artifact":"specs/clear.md","criteria":["response","recovery"],"expectedFindings":[]}
+  ]
+}

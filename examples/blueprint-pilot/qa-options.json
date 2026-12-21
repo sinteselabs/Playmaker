@@ -1,0 +1,9 @@
+{
+  "artifacts":[
+    {"id":"app","path":"examples/blueprint-pilot/server.mjs"},
+    {"id":"catalog","path":"examples/blueprint-pilot/catalog.html"},
+    {"id":"products","path":"examples/blueprint-pilot/products.json"}
+  ],
+  "runtime":{"command":"node","args":["inputs/app.mjs"],"url":"http://127.0.0.1:4173","readyTimeoutSec":10},
+  "budget":{"timeoutSec":600}
+}

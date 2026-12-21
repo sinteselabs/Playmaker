@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "executedAt": "2026-12-21T12:03:20.315Z",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "clientSha256": "8aced7aaf984d59af711b59727df858bc71f9d8c7091b4e32574a55ab999c736",
+  "checks": [
+    {
+      "name": "loading disables save",
+      "status": "passed"
+    },
+    {
+      "name": "public-only products and original order",
+      "status": "passed"
+    },
+    {
+      "name": "BRL centavos formatting",
+      "status": "passed"
+    },
+    {
+      "name": "trim/case/category AND",
+      "status": "passed"
+    },
+    {
+      "name": "no matches distinct from error",
+      "status": "passed"
+    },
+    {
+      "name": "trimmed preset stored",
+      "status": "passed"
+    },
+    {
+      "name": "only filter fields stored",
+      "status": "passed"
+    },
+    {
+      "name": "duplicate refused without overwrite",
+      "status": "passed"
+    },
+    {
+      "name": "31 Unicode codepoints refused",
+      "status": "passed"
+    },
+    {
+      "name": "three preset limit",
+      "status": "passed"
+    },
+    {
+      "name": "filtering does not refetch",
+      "status": "passed"
+    },
+    {
+      "name": "real localStorage persists across document reload",
+      "status": "passed"
+    },
+    {
+      "name": "active filters reset on reload",
+      "status": "passed"
+    },
+    {
+      "name": "apply restores query and category",
+      "status": "passed"
+    },
+    {
+      "name": "missing saved category remains visible",
+      "status": "passed"
+    },
+    {
+      "name": "All category recovers",
+      "status": "passed"
+    },
+    {
+      "name": "delete persists and restores focus",
+      "status": "passed"
+    },
+    {
+      "name": "corrupt storage warns and uses page memory",
+      "status": "passed"
+    },
+    {
+      "name": "injected quota failure never promises persistence",
+      "status": "passed"
+    },
+    {
+      "name": "injected storage read denial warns",
+      "status": "passed"
+    },
+    {
+      "name": "failed API disables save and exposes retry",
+      "status": "passed"
+    },
+    {
+      "name": "retry recovers API",
+      "status": "passed"
+    },
+    {
+      "name": "catalog empty differs from no matches",
+      "status": "passed"
+    },
+    {
+      "name": "accents are preserved",
+      "status": "passed"
+    },
+    {
+      "name": "390px layout has no horizontal overflow",
+      "status": "passed"
+    },
+    {
+      "name": "label association: query",
+      "status": "passed"
+    },
+    {
+      "name": "label association: category",
+      "status": "passed"
+    },
+    {
+      "name": "label association: preset-name",
+      "status": "passed"
+    },
+    {
+      "name": "feedback/status/error expose live semantics",
+      "status": "passed"
+    },
+    {
+      "name": "desktop layout has no horizontal overflow",
+      "status": "passed"
+    }
+  ],
+  "passed": true,
+  "limits": [
+    "Storage/API errors use explicit fault injection.",
+    "DOM focus and live-region semantics do not establish spoken screen-reader output.",
+    "Native keyboard activation is a separate manual journey."
+  ],
+  "nativeJourney": {
+    "driver": "CUA native Chrome input",
+    "status": "passed",
+    "steps": [
+      "Focus search and type CADERNO: two results.",
+      "Tab to category, type p: Papelaria selected.",
+      "Tab to preset name, type Teclado QA.",
+      "Tab to Save, Enter: saved confirmation and preset controls.",
+      "Tab to Apply, Enter: applied confirmation and two results.",
+      "Tab to Delete, Space: deleted confirmation and preset removed."
+    ],
+    "visualObservations": [
+      "Visible amber focus on search, category, preset name, Save, Apply and Delete.",
+      "Inspected actual 390 CSS px iframe: controls stack and heading wraps within viewport.",
+      "Inspected 1024 CSS px iframe: filters use two columns."
+    ],
+    "limits": [
+      "Browser chrome contains personal navigation data; full-window screenshots are not published.",
+      "Screen-reader speech was not tested."
+    ]
+  }
+}

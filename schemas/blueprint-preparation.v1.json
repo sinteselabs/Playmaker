@@ -1,0 +1,32 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Playmaker Blueprint preparation v1",
+  "type":"object",
+  "required":["schemaVersion","tasks"],
+  "properties":{
+    "schemaVersion":{"const":1},
+    "tasks":{"type":"array","minItems":1,"items":{
+      "type":"object",
+      "required":["id","spec","readiness","owns","resources","deps","gates","gatePrerequisites","interfaces","scopeReviewed","dependenciesReviewed","review"],
+      "properties":{
+        "id":{"type":"string","minLength":1},"spec":{"$ref":"#/$defs/ref"},"readiness":{"const":"ready"},
+        "owns":{"$ref":"#/$defs/strings"},"resources":{"$ref":"#/$defs/strings"},"deps":{"$ref":"#/$defs/strings"},"gates":{"$ref":"#/$defs/strings"},
+        "gatePrerequisites":{"type":"array","items":{"type":"object","required":["gate","taskId"],"properties":{"gate":{"type":"string"},"taskId":{"type":"string"}}}},
+        "interfaces":{"type":"object","required":["provides","requires"],"properties":{
+          "provides":{"type":"array","items":{"$ref":"#/$defs/interface"}},
+          "requires":{"type":"array","items":{"allOf":[{"$ref":"#/$defs/interface"},{"required":["taskId"],"properties":{"taskId":{"type":"string","minLength":1}}}]}}
+        }},
+        "sources":{"type":"array","items":{"$ref":"#/$defs/ref"}},"scopeReviewed":{"const":true},"dependenciesReviewed":{"const":true},
+        "review":{"type":"object","required":["verdict","reviewer","unresolved","evidence"],"properties":{
+          "verdict":{"const":"approved"},"reviewer":{"type":"string","minLength":1},"unresolved":{"type":"array","maxItems":0},"evidence":{"type":"array","minItems":1,"items":{"$ref":"#/$defs/ref"}}
+        }}
+      }
+    }}
+  },
+  "$defs":{
+    "strings":{"type":"array","items":{"type":"string","minLength":1}},
+    "ref":{"type":"object","required":["path","sha256"],"properties":{"path":{"type":"string","minLength":1},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
+    "interface":{"type":"object","required":["name","contract"],"properties":{"name":{"type":"string","minLength":1},"contract":{"not":{"type":"null"}}}}
+  },
+  "$comment":"Runtime validation additionally checks repository containment, source identities, review freshness, dependency closure, scope and matching interface contracts. A host receipt is an attestation, not automatic proof of design correctness."
+}

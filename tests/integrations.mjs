@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { installFakes } from './lib/fakes.mjs';
+import { textDigest } from '../scripts/lib/handoff.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BOARD = path.join(ROOT, 'scripts', 'board.mjs');
@@ -50,7 +51,7 @@ write(
     '- Nada.',
   ].join('\n')
 );
-const spec = (name, situation) => `# ${name}\n\n**Fase:** 1 · Base · **Situação:** ${situation}\n\n## O que faz\n\n${name} pronto.\n\n## Pronto quando\n\n- [ ] funciona\n`;
+const spec = (name, situation) => `# ${name}\n\n**Fase:** 1 · Base · **Situação:** ${situation}\n\n## O que faz\n\n${name} pronto.\n\n## Pronto quando\n\n- [ ] **AC-01:** funciona\n`;
 write('docs/specs/01-01-tabela-usuarios.md', spec('Tabela de usuários', 'não iniciada'));
 write('docs/specs/01-02-login.md', spec('Login', 'concluída'));
 write('docs/specs/02-01-painel.md', spec('Painel', 'não iniciada'));
@@ -109,6 +110,16 @@ board.tasks[1].brief += '\nWRITE: src/painel/painel.txt\n';
 fs.writeFileSync(boardFile, JSON.stringify(board, null, 2));
 r = run('validate');
 assert.equal(r.status, 0, r.stderr);
+assert.equal(run('start', '--dry-run').status, 2, 'an imported draft cannot launch without preparation');
+const reviewPath = '.playmaker/design-review.md';
+fs.writeFileSync(path.join(repo, reviewPath), 'Synthetic host acknowledgement for integration testing.\n');
+const preparationFile = path.join(tmp, 'preparation.json');
+fs.writeFileSync(preparationFile, JSON.stringify({ schemaVersion: 1, tasks: board.tasks.map((t) => ({
+  id: t.id, spec: t.blueprint.spec, readiness: 'ready', owns: t.owns, resources: [], deps: t.deps, gates: [], gatePrerequisites: [], interfaces: { provides: [], requires: [] }, sources: [], scopeReviewed: true, dependenciesReviewed: true,
+  review: { verdict: 'approved', reviewer: 'synthetic-test-host', unresolved: [], evidence: [{ path: reviewPath, sha256: textDigest(fs.readFileSync(path.join(repo, reviewPath), 'utf8')) }] },
+})) }));
+r = run('prepare', 'all', '--file', preparationFile);
+assert.equal(r.status, 0, r.stdout + r.stderr);
 
 r = run('start');
 assert.equal(r.status, 0, r.stderr + r.stdout);

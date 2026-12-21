@@ -37,6 +37,8 @@ import { STATUSES, challenging, computeReady, withDefaults } from './lib/model.m
 import { applyRung, challengeBrief, ladderOf, maxRounds, nextRung, parseOutcome } from './lib/outcome.mjs';
 import { workerIdFor } from './lib/identity.mjs';
 import { acquireLock, unlockAbandoned, withLock } from './lib/lock.mjs';
+import { blueprintRecord, deliveryDesignIssues, gatesFor, guarded, preflight, prepareBoard, resolveNeeds, sourceRef, specialistContract, taskBrief } from './lib/handoff.mjs';
+import { validateContract } from './lib/specialists.mjs';
 import { howToTestFrom, recallTerms, retro, runPage, scoreEntry, scoreSummary, toTestList } from './lib/report.mjs';
 import { idFromSpec, parsePlan, specSituation } from './lib/blueprint.mjs';
 import { closePr, ghInstalled, openPr, prSetback, prState } from './lib/pr.mjs';
@@ -53,7 +55,7 @@ const flagValue = (name) => {
   const i = rest.indexOf(name);
   return i >= 0 ? rest[i + 1] : undefined;
 };
-const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--note', '--timeout-min', '--file', '--provider', '--model', '--clear'].includes(rest[i - 1])));
+const positional = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--note', '--timeout-min', '--file', '--provider', '--model', '--clear', '--role', '--id', '--out'].includes(rest[i - 1])));
 
 function die(message, code = 1) {
   process.stderr.write(`playmaker: ${message}\n`);
@@ -98,6 +100,12 @@ function load() {
 }
 
 const save = (b) => writeJsonAtomic(boardFile, b);
+
+function checkPreparation(b, base) {
+  const report = preflight(root, b, { base });
+  for (const task of b.tasks) task.preflight = report.tasks.find((r) => r.id === task.id);
+  return report;
+}
 
 // With "integration": "pr", work merges on the remote: branch from and rebase onto origin/<base>.
 const prMode = (b) => b.integration === 'pr';
@@ -358,6 +366,7 @@ function cmdValidate() {
 
 function cmdShow() {
   const b = load();
+  checkPreparation(b);
   if (flag('--json')) return console.log(JSON.stringify(b, null, 2));
   const pad = (s, n) => String(s).padEnd(n);
   console.log(`base ${b.base}  cap ${b.cap}  gates ${b.gates.length}  run ${b.run || '-'}`);
@@ -369,6 +378,7 @@ function cmdReady() {
   const b = load();
   const problems = validate(b);
   if (problems.length) die(`board is invalid:\n- ${problems.join('\n- ')}`);
+  checkPreparation(b);
   const r = computeReady(b);
   if (flag('--json')) return console.log(JSON.stringify(r, null, 2));
   console.log(`running: ${r.running.join(', ') || '-'}`);
@@ -382,14 +392,16 @@ async function cmdStart() {
   const problems = validate(b);
   if (problems.length) die(`board is invalid:\n- ${problems.join('\n- ')}`);
   if (sync(b).changed) save(b);
-
+  const base = baseRef(b);
+  const preparation = checkPreparation(b, base);
   const { batch } = computeReady(b);
   if (!batch.length) {
+    const held = preparation.tasks.filter((p) => !p.ok && ['not_started', 'rework'].includes(b.tasks.find((t) => t.id === p.id)?.status));
+    if (held.length) die(`Blueprint preparation blocks execution:\n${held.map((p) => `- ${p.id}: ${p.issues.map((i) => i.message).join('; ')}`).join('\n')}`, 2);
     console.log('Nothing can start right now.');
     return;
   }
   const run = b.run || stamp('b');
-  const base = baseRef(b);
   const byId = new Map(b.tasks.map((t) => [t.id, t]));
   const plans = batch.map((id) => {
     const t = byId.get(id);
@@ -399,6 +411,7 @@ async function cmdStart() {
     const retry = round > 1 && t.feedback;
     const brief =
       t.brief +
+      (t.instructions ? `\n\n## Manager instructions\n${t.instructions}\n` : '') +
       (t.context ? `\n\n## What this project already knows\nFrom the project's memory, picked for this task. Follow it where it applies.\n\n${t.context.trim()}\n` : '') +
       (retry
         ? `\n\n## Previous attempt failed integration\n${t.feedback}\n\nYour branch already contains the commits of that attempt. Fix what is described above, keep the rest. If the failure was a rebase conflict, run "git rebase ${b.base}" in your worktree and resolve it.\n`
@@ -436,7 +449,7 @@ async function cmdStart() {
     // Persist acknowledged intent before starting an external process. Recover never launches it twice.
     t.launchIntent = { worker: w.id, branch: w.branch, worktree: w.worktree, round, at: new Date().toISOString() };
     save(b);
-    startWorker(root, w, { gates: b.gates, lore: b.lore === true });
+    startWorker(root, w, { gates: gatesFor(b, t), lore: b.lore === true });
     t.status = 'in_progress';
     t.worker = w.id;
     t.round = round;
@@ -518,6 +531,12 @@ function cmdIntegrate() {
   if (t.status !== 'delivered') die(`task "${id}" is "${t.status}", not "delivered".`, 2);
   if (challenging(t)) die(`task "${id}" is being challenged by ${t.challenger.provider}. Wait for its verdict (board wait), or stop it with: board stop ${id}`, 2);
   if ((t.challenge || t.challenger) && t.challenger?.verdict !== 'pass') die(`task "${id}" needs a passing challenge before integration. Run: board challenge ${id}`, 2);
+  if (guarded(b, t)) {
+    const eligibility = checkPreparation(b).tasks.find((p) => p.id === id);
+    if (!eligibility.ok) die(`design preparation is no longer valid: ${eligibility.issues.map((i) => i.message).join('; ')}`, 2);
+    const issues = deliveryDesignIssues(t.worktree, t);
+    if (issues.length) die(`${issues.join('; ')}; obtain a fresh design review before integration.`, 2);
+  }
 
   if (!prMode(b)) {
     const current = tryGit(root, 'branch', '--show-current');
@@ -558,12 +577,16 @@ function cmdIntegrate() {
 
   // 2. gates, run by the manager, never taken from the worker's word
   const gateResults = [];
-  for (const gate of b.gates) {
+  for (const gate of gatesFor(b, t)) {
     const r = runGate(gate, t.worktree);
     gateResults.push({ gate, ok: r.ok });
     if (!r.ok) fail(`gate failed: ${gate}`, r.output || `exit ${r.status} ${r.signal || ''}`);
   }
   requireFreshReview();
+  if (guarded(b, t)) {
+    const issues = deliveryDesignIssues(t.worktree, t);
+    if (issues.length) die(`${issues.join('; ')} after rebase/gates; obtain a fresh design review before integration.`, 2);
+  }
   t.facts = { ...(t.facts || {}), verified: { commit: git(t.worktree, 'rev-parse', 'HEAD'), base: git(root, 'rev-parse', base), at: new Date().toISOString(), gates: gateResults, review: t.challenger ? { ...t.challenger } : undefined } };
   save(b);
 
@@ -580,7 +603,7 @@ function cmdIntegrate() {
     keepHowToTest(b, t);
     const label = PROVIDERS[t.provider]?.label || t.provider;
     const body = [
-      `Task \`${t.id}\` of Playmaker run \`${b.run}\`, delivered by ${label}. The manager rebased it on \`${b.base}\` and ran the gates${b.gates.length ? `: ${b.gates.map((g) => `\`${g}\``).join(', ')}` : ' (none set)'}.`,
+      `Task \`${t.id}\` of Playmaker run \`${b.run}\`, delivered by ${label}. The manager rebased it on \`${b.base}\` and ran the gates${gatesFor(b, t).length ? `: ${gatesFor(b, t).map((g) => `\`${g}\``).join(', ')}` : ' (none set)'}.`,
       '',
       '## How to test',
       '',
@@ -851,7 +874,7 @@ function cmdChallenge() {
   if (flag('--dry-run')) return console.log('\nDry run only. Nothing was started.');
   if (!w.installed) die(`${provider} is not installed.`);
   checkFree(root, w);
-  startWorker(root, w, { gates: b.gates, kind: 'challenger' });
+  startWorker(root, w, { gates: gatesFor(b, t), kind: 'challenger' });
   t.challenger = { worker: w.id, run: b.run, provider, model, branch: w.branch, worktree: w.worktree, reviewedHead, reviewedBase };
   t.history.push({ at: new Date().toISOString(), event: 'challenge', provider, worker: w.id });
   save(b);
@@ -989,8 +1012,9 @@ function cmdImport() {
       provider,
       spec,
       situation: specSituation(text),
+      blueprint: blueprintRecord(root, rel(planFile), spec),
       owns: [spec],
-      brief: `${text}\n\n## When you deliver\nThis task comes from the project's plan, and the spec above is \`${spec}\`. When you finish, fill in that file the sections it leaves for the delivery (what was delivered, and how to test it), and keep the rest of it as it is.\n`,
+      brief: taskBrief(text, spec),
     };
   });
   for (const task of tasks) {
@@ -1005,14 +1029,99 @@ function cmdImport() {
     source: { plan: rel(planFile) },
     tasks,
   };
+  for (const task of tasks) if (task.blueprint.needs !== null) task.deps = resolveNeeds(board, task).deps;
   process.stderr.write(
-    `${tasks.length} task(s) in ${phases.length} phase(s) from ${rel(planFile)}. Each phase depends on the one before.\n` +
-      'Before the board is valid, add to each task the code it will edit (owns: files or folders), check the providers, add the gates, and drop tasks whose situation says they are finished.\n'
+    `${tasks.length} task(s) in ${phases.length} phase(s) from ${rel(planFile)}. Explicit spec dependencies override phase fallback.\n` +
+      'Import is a draft, never execution approval. Review ownership, resources, gates, explicit dependencies, interfaces and design readiness, then run board prepare with source-bound review evidence.\n'
   );
   if (!flag('--write')) return console.log(JSON.stringify(board, null, 2));
   if (fs.existsSync(boardFile)) die(`a board already exists at ${boardFile}. Finish or move it first, or run import without --write.`, 2);
   save(board);
   console.log(`Draft board written to ${boardFile}.`);
+}
+
+function selectedImported(b) {
+  const named = positional[0] || 'all';
+  const ids = named === 'all' ? b.tasks.filter((t) => guarded(b, t)).map((t) => t.id) : [named];
+  if (!ids.length || ids.some((id) => !b.tasks.some((t) => t.id === id && guarded(b, t)))) die('select imported tasks by id, or all.', 2);
+  return ids;
+}
+
+function cmdPreflight() {
+  const b = load();
+  const problems = validate(b);
+  if (problems.length) die(`board is invalid:\n- ${problems.join('\n- ')}`, 2);
+  const base = prMode(b) && tryGit(root, 'rev-parse', '--verify', `origin/${b.base}`) ? `origin/${b.base}` : b.base;
+  const report = checkPreparation(b, base);
+  if (positional[0] && positional[0] !== 'all') {
+    if (!b.tasks.some((t) => t.id === positional[0])) die('unknown task', 2);
+    report.tasks = report.tasks.filter((t) => t.id === positional[0]);
+    report.ok = report.tasks.every((t) => t.ok);
+  }
+  if (flag('--json')) console.log(JSON.stringify(report, null, 2));
+  else for (const task of report.tasks) console.log(`${task.id}: ${task.ok ? 'ready' : task.issues.map((i) => `${i.code}: ${i.message}`).join('; ')}`);
+  if (!report.ok) process.exitCode = 2;
+}
+
+function cmdPrepare() {
+  const b = load();
+  const ids = selectedImported(b);
+  const file = flagValue('--file');
+  if (!file) die('usage: prepare <task|all> --file preparation.json [--dry-run]', 2);
+  const manifest = readJson(path.resolve(file));
+  const result = prepareBoard(root, b, manifest, ids);
+  if (!result.ok) {
+    console.log(JSON.stringify({ ok: false, written: false, issues: result.issues }, null, 2));
+    process.exitCode = 2;
+    return;
+  }
+  const report = checkPreparation(result.board);
+  const issues = report.tasks.filter((t) => ids.includes(t.id)).flatMap((t) => t.issues.map((i) => ({ id: t.id, ...i })));
+  if (issues.length) {
+    console.log(JSON.stringify({ ok: false, written: false, issues }, null, 2));
+    process.exitCode = 2;
+    return;
+  }
+  if (!flag('--dry-run')) save(result.board);
+  console.log(JSON.stringify({ ok: true, written: !flag('--dry-run'), prepared: ids, note: 'Preparation is source-bound host review acknowledgement. Start rechecks freshness, dependency completion and committed sources.' }, null, 2));
+}
+
+function cmdRefresh() {
+  const b = load();
+  const ids = selectedImported(b);
+  for (const id of ids) {
+    const task = b.tasks.find((t) => t.id === id);
+    if (!['not_started', 'rework', 'refix', 'postponed'].includes(task.status)) die(`cannot refresh active or integrated task ${id}`, 2);
+    const next = blueprintRecord(root, b.source.plan, task.spec);
+    for (const old of task.blueprint?.criteria || []) if (!next.criteria.some((c) => c.localId === old.localId)) die(`acceptance ID ${old.localId} was removed from ${id}; preserve stable IDs when revising a task`, 2);
+    task.blueprint = next;
+    task.brief = taskBrief(sourceRef(root, task.spec).text, task.spec);
+    task.situation = specSituation(sourceRef(root, task.spec).text);
+    delete task.preparation;
+    delete task.preflight;
+    task.history.push({ at: new Date().toISOString(), event: 'design-refreshed', spec: next.spec, plan: next.plan });
+  }
+  if (!flag('--dry-run')) save(b);
+  console.log(JSON.stringify({ ok: true, written: !flag('--dry-run'), refreshed: ids, note: 'Execution approval was invalidated. Review and prepare the new source versions.' }, null, 2));
+}
+
+function cmdContract() {
+  const b = load();
+  const id = positional[0];
+  const task = b.tasks.find((t) => t.id === id);
+  if (!task) die('usage: contract <task> --id invocation [--role spec-comprehension|uiux-qa] [--file options.json] [--out contract.json]', 2);
+  const options = flagValue('--file') ? readJson(path.resolve(flagValue('--file'))) : {};
+  if (!options) die('invalid contract options JSON', 2);
+  const contract = specialistContract(root, b, task, { ...options, id: flagValue('--id') || options.id, role: flagValue('--role') || options.role });
+  const problems = validateContract(contract);
+  if (problems.length) die(problems.join('; '), 2);
+  const out = flagValue('--out');
+  if (out) {
+    const destination = path.resolve(out);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.writeFileSync(destination, JSON.stringify(contract, null, 2) + '\n', { flag: 'wx' });
+  }
+  console.log(JSON.stringify(contract, null, 2));
 }
 
 function cmdHowto() {
@@ -1059,6 +1168,7 @@ function cmdReport() {
   }
   const b = load();
   if (sync(b).changed) save(b);
+  checkPreparation(b);
   const groups = {};
   for (const t of b.tasks) (groups[t.status] ||= []).push(t);
   if (flag('--json')) {
@@ -1130,6 +1240,10 @@ const commands = {
   retro: cmdRetro,
   scorecard: cmdScorecard,
   import: cmdImport,
+  preflight: cmdPreflight,
+  prepare: cmdPrepare,
+  refresh: cmdRefresh,
+  contract: cmdContract,
   howto: cmdHowto,
   totest: cmdToTest,
   challenge: cmdChallenge,
@@ -1137,10 +1251,16 @@ const commands = {
   recover: cmdRecover,
 };
 if (!commands[cmd]) {
-  console.log('usage: board.mjs validate | show | ready | start | wait | integrate <task> | set <task> <status> | report | sync | watch | stop [task...] | retry <task> | reject <task> --note T | recall [task...] | context <task> --file F | page | retro | scorecard | import <plan.md> | howto <task> --file F | totest | challenge <task> [--provider id] | quota [--clear id]');
+  console.log('usage: board.mjs validate | show | ready | start | wait | integrate <task> | set <task> <status> | report | sync | watch | stop [task...] | retry <task> | reject <task> --note T | recall [task...] | context <task> --file F | page | retro | scorecard | import <plan.md> | prepare <task|all> --file F | preflight [task|all] [--json] | refresh <task|all> | contract <task> --id ID [--out F] | howto <task> --file F | totest | challenge <task> [--provider id] | quota [--clear id]');
   process.exit(cmd ? 1 : 0);
 }
-if (cmd === 'recover' && flag('--unlock')) unlockAbandoned(`${boardFile}.lock`);
-const readOnlyCommands = new Set(['validate', 'show', 'ready', 'recall', 'page', 'retro', 'scorecard', 'totest', 'watch', 'wait']);
-const release = readOnlyCommands.has(cmd) ? () => {} : acquireLock(`${boardFile}.lock`);
-try { await commands[cmd](); } finally { release(); }
+const readOnlyCommands = new Set(['validate', 'show', 'ready', 'recall', 'page', 'retro', 'scorecard', 'totest', 'watch', 'wait', 'preflight', 'contract']);
+let release = () => {};
+try {
+  if (cmd === 'recover' && flag('--unlock')) unlockAbandoned(`${boardFile}.lock`);
+  release = readOnlyCommands.has(cmd) ? () => {} : acquireLock(`${boardFile}.lock`);
+  await commands[cmd]();
+} catch (error) {
+  console.error(`playmaker: ${error.message}`);
+  process.exitCode = 2;
+} finally { release(); }

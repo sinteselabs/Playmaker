@@ -1,0 +1,341 @@
+{
+  "scope": "Recorded infrastructure attempts only; interrupted in-flight calls may have no completed receipt.",
+  "attempts": [
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 15155,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/0c1599f927c2d93e9d00e1325a400286f18b93a438889b1debec0c449c1d8f46",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 14855,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/3264240b209da2f889685e9c561633a05b3a4b0132c2db63bbec46901d3de898",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 14203,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/5f484a4ef035c5adf88ca7528580edf12224959acb04e5d7ff08d142ef4b625e",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 15284,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/46e3a4d6143500b0db93e226a6842e8371e1afe7ee403bf4266ded45c7f7b057",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 13798,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/af3beabd57095be2380cad01ad13041b80e2a23e3f4c2b59e4e6c2213fcb7e5c",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 13112,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/28526937c78c1c55d10cda3eb134bfcc078b15decb5b9e611bcdc795b9bae60f",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21-noninteractive",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 13203,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/0c1599f927c2d93e9d00e1325a400286f18b93a438889b1debec0c449c1d8f46",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21-noninteractive",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 15008,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/3264240b209da2f889685e9c561633a05b3a4b0132c2db63bbec46901d3de898",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21-noninteractive",
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 18050,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/5f484a4ef035c5adf88ca7528580edf12224959acb04e5d7ff08d142ef4b625e",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21-noninteractive",
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 14588,
+      "versions": {
+        "cli": "codex-cli 0.179.0",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/46e3a4d6143500b0db93e226a6842e8371e1afe7ee403bf4266ded45c7f7b057",
+        "tools": "Codex read-only sandbox; ephemeral; user config ignored; no subagents"
+      },
+      "failureKind": "environment-approval-channel",
+      "evidence": "Host returned approval request failed while attempting file reads."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 2608,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/0c1599f927c2d93e9d00e1325a400286f18b93a438889b1debec0c449c1d8f46",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 2041,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/3264240b209da2f889685e9c561633a05b3a4b0132c2db63bbec46901d3de898",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 1845,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/5f484a4ef035c5adf88ca7528580edf12224959acb04e5d7ff08d142ef4b625e",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 1,
+      "status": "blocked",
+      "durationMs": 1847,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/46e3a4d6143500b0db93e226a6842e8371e1afe7ee403bf4266ded45c7f7b057",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 1989,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/af3beabd57095be2380cad01ad13041b80e2a23e3f4c2b59e4e6c2213fcb7e5c",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 1895,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/28526937c78c1c55d10cda3eb134bfcc078b15decb5b9e611bcdc795b9bae60f",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "clear-spec",
+      "condition": "specialist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 1919,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/103ad2015f077087ee534db0298d6da1ac518c03ae7f1570da529cc54a4c2c39",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 2,
+      "status": "blocked",
+      "durationMs": 1718,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/75d901a941365443c84daf7fde30defbdd81e6b83f1efcd25d61a22f1f446131",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "generalist",
+      "trial": 3,
+      "status": "blocked",
+      "durationMs": 1774,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/daddda0a62c5cf0b79d8b056ba94c0551ac32e131f217f2162bf4788846a9bcc",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "ambiguous-spec",
+      "condition": "specialist",
+      "trial": 3,
+      "status": "blocked",
+      "durationMs": 1817,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "specialist-v1/b9df865162f168e50f5550bc619b17cf43be81f16286c607970d6e9046d8b411",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    },
+    {
+      "run": "live-spec-2026-12-21-claude",
+      "caseId": "clear-spec",
+      "condition": "generalist",
+      "trial": 3,
+      "status": "blocked",
+      "durationMs": 1771,
+      "versions": {
+        "cli": "2.1.353 (Claude Code)",
+        "model": "CLI default; exact model unverified",
+        "prompt": "generalist-v1/d84fe8f1faad894d3123f22467f61ec64d6a4d8839a740e5051e706d01bd94d4",
+        "tools": "Claude restricted/safe-mode; Read/Grep/Glob; strict empty MCP; no session persistence; managed behavior unverified"
+      },
+      "failureKind": "provider-quota",
+      "evidence": "Provider returned usage_limit_reached before inference."
+    }
+  ]
+}

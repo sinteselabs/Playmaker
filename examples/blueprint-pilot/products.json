@@ -1,0 +1,6 @@
+[
+  {"id":"1","nome":"Caderno Azul","categoria":"Papelaria","precoCentavos":2590,"aVenda":true},
+  {"id":"2","nome":"Caneca Síntese","categoria":"Casa","precoCentavos":4200,"aVenda":true},
+  {"id":"3","nome":"Caderno Verde","categoria":"Papelaria","precoCentavos":1990,"aVenda":true},
+  {"id":"4","nome":"Rascunho privado","categoria":"Interno","precoCentavos":1,"aVenda":false}
+]
